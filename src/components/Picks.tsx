@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Check, ExternalLink, X } from "lucide-react";
 import { usePicks } from "@/hooks/usePicks";
-import { GANN_STATUS, STYLES, STYLE_META, fromRows, type Pick, type Style, type StyleResult } from "@/lib/picks";
+import { COST, GANN_STATUS, STYLES, STYLE_META, fromRows, type Pick, type Style, type StyleResult } from "@/lib/picks";
 import { pct, price, snapTime } from "@/utils/format";
 import { LWChart, type ChartLine, type PriceMark } from "./LWChart";
 import { SectionHead, cx } from "./ui";
@@ -108,7 +108,7 @@ export function Picks() {
 
       <p className="px-4 pb-10 pt-2 text-[11px] leading-relaxed text-faint sm:px-8">
         Pendidikan sahaja — bukan nasihat pelaburan atau cadangan beli/jual. Isyarat dijana secara automatik daripada data TradingView (indikator, status Syariah) dan Yahoo
-        Finance (carta), dan boleh berubah setiap minit ketika pasaran dibuka. Ujian semula menggunakan harga lalu tanpa caj broker &amp; duti setem; prestasi lalu tidak
+        Finance (carta), dan boleh berubah setiap minit ketika pasaran dibuka. Ujian semula menggunakan harga lalu dan sudah menolak anggaran kos Bursa (brokeraj, yuran penjelasan, duti setem ≈ 0.36–0.42% pergi-balik) tetapi bukan spread bida/tawar; prestasi lalu tidak
         menjamin keputusan akan datang. Sahkan status Syariah, harga dan risiko dengan broker anda sebelum membeli.
       </p>
     </section>
@@ -118,7 +118,7 @@ export function Picks() {
 function Method() {
   const steps = [
     ["01", "Saring", "Semua saham patuh Syariah Bursa (senarai SC Malaysia) diimbas dengan indikator TradingView: EMA, RSI, MACD, ADX, VWAP, volum."],
-    ["02", "Uji", "3 strategi terkenal bagi setiap gaya diuji semula pada 24 saham Syariah paling aktif (2 tahun harian / 3 bulan 1 jam). Strategi paling berjaya dipilih."],
+    ["02", "Uji", "3 strategi daripada buku & kajian (Connors, Crabel, Zarattini & Aziz, Larry Williams…) diuji semula pada 30 saham Syariah paling aktif, 2 tahun, selepas kos Bursa. Yang terbaik dipilih."],
     ["03", "Lukis", "Setiap calon disahkan dengan carta sebenar Yahoo: Fibonacci untuk pullback & TP1–TP3, sudut Gann untuk kekuatan trend, rekod strategi pada saham itu."],
   ];
   return (
@@ -151,15 +151,19 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
         <p className="num text-[10px] uppercase tracking-[0.2em] text-mute">Strategi paling berjaya · {STYLE_META[style].title}</p>
         <p className="display mt-2 text-3xl text-ink">{best.name}</p>
         <p className="mt-2 text-[13px] leading-relaxed text-mute">{best.rule}</p>
-        <p className="mt-2 text-[12px] text-faint">{STYLE_META[style].win}.</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-ink">
+          <span className="num mr-1.5 text-[10px] uppercase tracking-[0.2em] text-mute">Keluar</span>
+          {best.exit}
+        </p>
+        <p className="mt-2 text-[12px] italic text-faint">Sumber: {best.src}</p>
         <p className="num mt-3 text-[11px] uppercase tracking-wider text-mute">
           {res.passed} lulus saringan · {res.verified} disahkan carta · {res.picks.length} dipaparkan
         </p>
         {negative && (
           <p className="mt-3 flex gap-2 rounded-xl border border-down/40 bg-down/5 p-3 text-[12px] leading-relaxed text-down">
             <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-            Amaran jujur: dalam ujian semula, tiada strategi {STYLE_META[style].title} memberi purata pulangan positif (sebelum caj). Ini strategi yang paling kurang
-            rugi — gunakan saiz kecil dan patuhi cut loss.
+            Amaran jujur: selepas kos Bursa, tiada strategi {STYLE_META[style].title} yang diuji memberi purata pulangan positif. Ini yang paling kurang rugi — kos
+            pergi-balik (~0.4%) dan spread memakan kelebihan dagangan jangka pendek. Gunakan saiz kecil, limit order, dan patuhi cut loss.
           </p>
         )}
       </div>
@@ -177,6 +181,7 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
                   </p>
                   <p className="num shrink-0 text-[11px] tabular-nums text-mute">{v.bt.trades} isyarat</p>
                 </div>
+                <p className="mt-0.5 truncate text-[11px] italic text-faint" title={v.src}>{v.src}</p>
                 <div className="mt-2 grid grid-cols-[1fr_auto_auto] items-center gap-3">
                   <span className="h-2 overflow-hidden rounded-full bg-[var(--glass-hair)]">
                     <motion.span
@@ -196,7 +201,10 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
             );
           })}
         </ul>
-        <p className="mt-2 text-[11px] text-faint">Dipilih ikut purata pulangan setiap dagangan (min. 15 isyarat), kemudian kadar menang.</p>
+        <p className="mt-2 text-[11px] text-faint">
+          Pulangan & kadar menang <b>selepas kos Bursa</b> (~{COST[style]}% pergi-balik). Dipilih ikut purata pulangan bersih setiap dagangan (min. 15 isyarat), kemudian kadar
+          menang.
+        </p>
       </div>
     </div>
   );
@@ -400,7 +408,7 @@ function Detail({ p, style }: { p: Pick; style: Style }) {
             <p className="num text-[10px] uppercase tracking-wider text-mute">Strategi ini pada {p.ticker} (ujian semula)</p>
             {p.bt.trades ? (
               <p className="mt-1 text-[13px] text-ink">
-                <b className="num">{p.bt.trades}</b> isyarat lalu · <b className="num">{p.bt.winRate?.toFixed(0)}%</b> menang · purata{" "}
+                <b className="num">{p.bt.trades}</b> isyarat lalu · <b className="num">{p.bt.winRate?.toFixed(0)}%</b> menang · purata bersih{" "}
                 <b className={cx("num", (p.bt.avgRet ?? 0) > 0 ? "text-up" : "text-down")}>{pct(p.bt.avgRet)}</b>
               </p>
             ) : (

@@ -6,3 +6,5 @@ out
 next-env.d.ts
 *.tsbuildinfo
 *.log
+scripts/research/data.json
+scripts/research/results.json

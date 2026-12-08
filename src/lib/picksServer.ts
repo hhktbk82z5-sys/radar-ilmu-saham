@@ -6,6 +6,7 @@ import {
   STYLE_META,
   VARIANTS,
   backtest,
+  liveChecks,
   fibSwing,
   gann,
   mergeBt,
@@ -18,6 +19,7 @@ import {
   type StyleResult,
   type VariantId,
   type VariantResult,
+  type WCheck,
 } from "./picks";
 
 const COLS = [
@@ -26,7 +28,7 @@ const COLS = [
   "RSI", "MACD.macd", "MACD.signal", "ADX", "ADX+DI", "ADX-DI", "ATR", "VWAP",
   "close|15", "EMA10|15", "EMA20|15", "RSI|15", "MACD.macd|15", "MACD.signal|15",
   "close|60", "EMA20|60", "EMA50|60", "RSI|60",
-  "close[1]", "change[1]", "MACD.macd[1]", "MACD.signal[1]", "High.1M",
+  "close[1]", "change[1]", "MACD.macd[1]", "MACD.signal[1]", "High.1M", "SMA200", "SMA5",
 ] as const;
 type Col = (typeof COLS)[number];
 type TVRow = { s: string; v: Record<Col, number | string | null> };
@@ -56,15 +58,15 @@ async function scanShariah(): Promise<TVRow[]> {
   return j.data.map((r) => ({ s: r.s, v: Object.fromEntries(COLS.map((c, i) => [c, r.d[i] as number | string | null])) as TVRow["v"] }));
 }
 
-/** Indicator confluence for one strategy variant, from TradingView's live values. Null when a required condition fails. */
-function screen(id: VariantId, r: TVRow): { score: number; checks: Check[] } | null {
+/** Stage-1 confluence for one strategy variant, from TradingView's live values. Null when a required condition fails. */
+function screen(id: VariantId, r: TVRow): { score: number; checks: WCheck[] } | null {
   const v = (c: Col) => n(r.v[c]);
   const close = v("close");
   if (close === null) return null;
   const e10 = v("EMA10"), e20 = v("EMA20"), e50 = v("EMA50"), e200 = v("EMA200"), rs = v("RSI");
   const relv = v("relative_volume_10d_calc") ?? 0;
   const vwap = v("VWAP");
-  const checks: (Check & { w: number; req?: boolean })[] = [];
+  const checks: WCheck[] = [];
   const add = (label: string, ok: boolean, value: string, w: number, req = false) => checks.push({ label, ok, value, w, req });
   const adx = () => add("ADX ≥ 20 & +DI > −DI", (v("ADX") ?? 0) >= 20 && (v("ADX+DI") ?? 0) > (v("ADX-DI") ?? 0), `ADX ${f2(v("ADX"))}`, 1);
 
@@ -99,6 +101,20 @@ function screen(id: VariantId, r: TVRow): { score: number; checks: Check[] } | n
       adx();
       break;
     }
+    case "B_RSI2": {
+      const s200 = v("SMA200"), s5 = v("SMA5");
+      add("Trend naik: harga > SMA200", !!s200 && close > s200, `SMA200 ${f2(s200, 3)}`, 2, true);
+      add("Harga < SMA5 (sedang jatuh)", !!s5 && close < s5, `SMA5 ${f2(s5, 3)}`, 1, true);
+      add("Turun hari ini", (v("change") ?? 0) < 0, `${f2(v("change"), 2)}%`, 1);
+      break;
+    }
+    case "B_IBS": {
+      const s200 = v("SMA200"), hi = v("high"), lo = v("low");
+      const ibs = hi !== null && lo !== null && hi > lo ? (close - lo) / (hi - lo) : null;
+      add("Trend naik: harga > SMA200", !!s200 && close > s200, `SMA200 ${f2(s200, 3)}`, 2, true);
+      add("IBS < 0.2 (tutup dekat paras terendah)", ibs !== null && ibs < 0.2, ibs === null ? "—" : `IBS ${ibs.toFixed(2)}`, 2, true);
+      break;
+    }
     case "B_STR": {
       const hi = v("high"), lo = v("low");
       const pos = hi !== null && lo !== null && hi > lo ? (close - lo) / (hi - lo) : null;
@@ -110,63 +126,42 @@ function screen(id: VariantId, r: TVRow): { score: number; checks: Check[] } | n
       add("Harga > VWAP", (vwap ?? Infinity) < close, `VWAP ${f2(vwap, 3)}`, 1);
       break;
     }
-    case "B_BRK": {
-      const h1m = v("High.1M");
-      add("Tutup di paras tinggi 1 bulan", !!h1m && close >= h1m * 0.995, `Tinggi 1B ${f2(h1m, 3)}`, 2, true);
-      add("Naik ≥ 1% hari ini", (v("change") ?? 0) >= 1, `${f2(v("change"), 2)}%`, 1.5, true);
-      add("Volum ≥ 1.2× purata", relv >= 1.2, `${f2(relv)}× purata`, 1.5);
+    case "I_ORB": {
+      add("Naik dari harga buka", (v("change_from_open") ?? 0) > 0, `${f2(v("change_from_open"), 2)}%`, 1, true);
+      add("Volum relatif hari ini ≥ 1.5", relv >= 1.5, `${f2(relv)}×`, 1);
       add("Harga > VWAP", (vwap ?? Infinity) < close, `VWAP ${f2(vwap, 3)}`, 1);
-      add("RSI(14) < 80", rs !== null && rs < 80, `RSI ${f2(rs)}`, 0.5);
-      break;
-    }
-    case "B_MOM": {
-      add("Naik 2 hari berturut", (v("change") ?? 0) > 0 && (v("change[1]") ?? 0) > 0, `${f2(v("change[1]"), 2)}% · ${f2(v("change"), 2)}%`, 2, true);
-      add("RSI(14) 60–80", rs !== null && rs >= 60 && rs <= 80, `RSI ${f2(rs)}`, 1.5, true);
-      add("Harga > EMA10", !!e10 && close > e10, `EMA10 ${f2(e10, 3)}`, 1);
-      add("Volum ≥ 1× purata", relv >= 1, `${f2(relv)}×`, 1);
-      add("Harga > VWAP", (vwap ?? Infinity) < close, `VWAP ${f2(vwap, 3)}`, 1);
-      break;
-    }
-    case "I_EMA": {
-      const c15 = v("close|15"), a15 = v("EMA20|15"), b15 = v("EMA10|15"), r15 = v("RSI|15");
-      add("15m: harga > EMA20 & EMA10 > EMA20", !!(c15 && a15 && b15 && c15 > a15 && b15 > a15), `EMA20(15m) ${f2(a15, 3)}`, 1.5, true);
-      add("15m: RSI 50–70", r15 !== null && r15 >= 50 && r15 <= 70, `RSI ${f2(r15)}`, 1);
-      add("15m: MACD > isyarat", (v("MACD.macd|15") ?? 0) > (v("MACD.signal|15") ?? 0), `MACD ${f2(v("MACD.macd|15"), 4)}`, 1);
-      add("Harga > VWAP", (vwap ?? Infinity) < close, `VWAP ${f2(vwap, 3)}`, 1.5, true);
-      add("Volum relatif ≥ 1.2", relv >= 1.2, `${f2(relv)}×`, 1);
-      add("Naik dari harga buka", (v("change_from_open") ?? 0) > 0, `${f2(v("change_from_open"), 2)}%`, 0.5);
       break;
     }
     case "I_VWAP": {
       const gap = vwap ? (close / vwap - 1) * 100 : null;
-      add("Harga di atas VWAP (≤ 0.8%)", gap !== null && gap > 0 && gap <= 0.8, `${f2(gap, 2)}% atas VWAP`, 2, true);
+      add("Harga di atas VWAP", gap !== null && gap > 0, `${f2(gap, 2)}% atas VWAP`, 2, true);
       add("Naik dari harga buka", (v("change_from_open") ?? 0) > 0, `${f2(v("change_from_open"), 2)}%`, 1);
-      add("15m: RSI > 50", (v("RSI|15") ?? 0) > 50, `RSI ${f2(v("RSI|15"))}`, 1);
-      add("15m: harga > EMA20", (v("close|15") ?? 0) > (v("EMA20|15") ?? Infinity), `EMA20(15m) ${f2(v("EMA20|15"), 3)}`, 1);
       add("Volum relatif ≥ 1", relv >= 1, `${f2(relv)}×`, 1);
       break;
     }
-    case "I_MOM": {
-      const c60 = v("close|60"), a60 = v("EMA20|60"), b60 = v("EMA50|60"), r60 = v("RSI|60");
-      add("1j: harga > EMA20 > EMA50", !!(c60 && a60 && b60 && c60 > a60 && a60 > b60), `EMA20(1j) ${f2(a60, 3)}`, 2, true);
-      add("1j: RSI 55–75", r60 !== null && r60 >= 55 && r60 <= 75, `RSI ${f2(r60)}`, 1.5);
-      add("Volum ≥ 1.5× purata", relv >= 1.5, `${f2(relv)}×`, 1.5);
-      add("Harga > VWAP", (vwap ?? Infinity) < close, `VWAP ${f2(vwap, 3)}`, 1);
+    case "I_LW": {
+      add("Naik dari harga buka", (v("change_from_open") ?? 0) > 0, `${f2(v("change_from_open"), 2)}%`, 1, true);
+      add("Volum relatif ≥ 1", relv >= 1, `${f2(relv)}×`, 1);
       break;
     }
   }
+  return finish(checks);
+}
+
+function finish(checks: WCheck[]): { score: number; checks: WCheck[] } | null {
   if (checks.some((c) => c.req && !c.ok)) return null;
   const total = checks.reduce((s, c) => s + c.w, 0);
   const got = checks.reduce((s, c) => s + (c.ok ? c.w : 0), 0);
-  return { score: (got / total) * 100, checks: checks.map(({ label, ok, value }) => ({ label, ok, value })) };
+  return { score: total ? (got / total) * 100 : 0, checks };
 }
 
-const CANDIDATES = 10;
+/** How many screened stocks get their candles checked (stage 2 decides for BTST / intraday). */
+const CANDIDATES: Record<Style, number> = { SWING: 10, BTST: 40, INTRADAY: 30 };
 const PICKS = 6;
-const BASKET = 24;
+const BASKET = 30;
 const TRIM: Record<Style, number> = { SWING: 160, BTST: 60, INTRADAY: 120 };
 
-/** Candle cache for one run: daily (2 years) and 1-hour (3 months) per Yahoo symbol. */
+/** Candle cache for one run: daily and 1-hour bars, 2 years each, per Yahoo symbol. */
 type Hist = (sym: string, tf: "1d" | "1h") => Promise<Candle[]>;
 function histCache(): Hist {
   const m = new Map<string, Promise<Candle[]>>();
@@ -174,7 +169,7 @@ function histCache(): Hist {
     const k = `${sym}|${tf}`;
     let p = m.get(k);
     if (!p) {
-      p = yahooCandles(sym, tf, tf === "1d" ? "2y" : "3mo").catch(() => []);
+      p = yahooCandles(sym, tf, "2y").catch(() => []);
       m.set(k, p);
     }
     return p;
@@ -203,11 +198,11 @@ async function runStyle(style: Style, rows: TVRow[], basket: TVRow[], hist: Hist
   const liquid = rows.filter((r) => (n(r.v.average_volume_30d_calc) ?? 0) * (n(r.v.close) ?? 0) >= minValue);
   const passed = liquid
     .map((r) => ({ r, s: screen(variant, r) }))
-    .filter((x): x is { r: TVRow; s: NonNullable<ReturnType<typeof screen>> } => !!x.s && x.s.score >= 55)
+    .filter((x): x is { r: TVRow; s: NonNullable<ReturnType<typeof screen>> } => !!x.s && x.s.score >= (style === "SWING" ? 55 : 0))
     .sort((a, b) => b.s.score - a.s.score || (n(b.r.v.volume) ?? 0) * (n(b.r.v.close) ?? 0) - (n(a.r.v.volume) ?? 0) * (n(a.r.v.close) ?? 0));
 
   const verified = await Promise.all(
-    passed.slice(0, CANDIDATES).map(async ({ r, s }): Promise<Pick | null> => {
+    passed.slice(0, CANDIDATES[style]).map(async ({ r, s: s1 }): Promise<Pick | null> => {
       const b = yahooOf(r);
       if (!b?.yahoo) return null;
       const [cBt, cChart] = await Promise.all([hist(b.yahoo, btTf(style)), hist(b.yahoo, meta.tf)]);
@@ -217,8 +212,15 @@ async function runStyle(style: Style, rows: TVRow[], basket: TVRow[], hist: Hist
       const tvClose = n(r.v.close)!;
       const last = c[c.length - 1];
       c[c.length - 1] = { ...last, c: tvClose, h: Math.max(last.h, tvClose), l: Math.min(last.l, tvClose) };
+      // Stage 2: rules TradingView cannot screen (RSI(2), first hour, session VWAP) on the real candles.
+      const cLive = [...cBt];
+      const lb = cLive[cLive.length - 1];
+      if (style === "BTST") cLive[cLive.length - 1] = { ...lb, c: tvClose, h: Math.max(lb.h, tvClose), l: Math.min(lb.l, tvClose) };
+      const live = liveChecks(variant, cLive, tvClose);
+      const s = finish([...s1.checks, ...live.checks]);
+      if (!s) return null;
       const fib = fibSwing(c, meta.lookback);
-      const pl = plan(style, c, fib, { vwap: n(r.v.VWAP), dayLow: n(r.v.low), atrDaily: n(r.v.ATR) });
+      const pl = plan(style, c, fib, { vwap: n(r.v.VWAP), dayLow: n(r.v.low), atrDaily: n(r.v.ATR), variant, orb: live.orb, exitTarget: live.exitTarget });
       if (!pl) return null;
       const bt = backtest(style, variant, cBt);
       const g = gann(c, fib, meta.tf === "1d");
@@ -237,7 +239,7 @@ async function runStyle(style: Style, rows: TVRow[], basket: TVRow[], hist: Hist
         score: s.score,
         // Confluence now (60%) + this rule's own record on the stock (40%), minus a Gann trend penalty.
         rank: s.score * 0.6 + wr * 0.4 - (g.status === "patah" ? 12 : g.status === "lemah" ? 5 : 0),
-        checks: s.checks,
+        checks: s.checks.map(({ label, ok, value }) => ({ label, ok, value })),
         plan: pl,
         fib: fibOut,
         gann: g,
