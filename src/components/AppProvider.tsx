@@ -7,7 +7,7 @@ import type { Timeframe } from "@/lib/types";
 
 export type Skin = "dark" | "light";
 export type CurriculumTab = "akademi" | "pusat" | "kamus";
-export type View = "utama" | "monitor" | "ilmu" | "terminal" | "fibonacci" | "pro-data";
+export type View = "utama" | "monitor" | "cadangan" | "ilmu" | "terminal" | "fibonacci" | "pro-data";
 
 export interface NavOpts {
   tab?: CurriculumTab;
@@ -18,6 +18,7 @@ export interface NavOpts {
 function parseHash(hash: string): { view: View; tab?: CurriculumTab } {
   const h = hash.replace(/^#/, "").toLowerCase();
   if (h === "monitor") return { view: "monitor" };
+  if (h === "cadangan" || h === "picks") return { view: "cadangan" };
   if (h === "akademi") return { view: "ilmu", tab: "akademi" };
   if (h === "pusat") return { view: "ilmu", tab: "pusat" };
   if (h === "kamus") return { view: "ilmu", tab: "kamus" };

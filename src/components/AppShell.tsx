@@ -9,6 +9,7 @@ import { startSmoothScroll } from "@/lib/smoothScroll";
 import { HomeView } from "./HomeView";
 import { Monitor } from "./Monitor";
 import { ShariahScreener } from "./ShariahScreener";
+import { Picks } from "./Picks";
 import { Navbar } from "./Navbar";
 import { ProData } from "./ProData";
 import { FibonacciView, TerminalView } from "./Studio";
@@ -28,6 +29,7 @@ function MonitorView() {
 const VIEWS: Record<View, ComponentType> = {
   utama: HomeView,
   monitor: MonitorView,
+  cadangan: Picks,
   ilmu: Curriculum,
   terminal: TerminalView,
   fibonacci: FibonacciView,

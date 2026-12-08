@@ -26,6 +26,17 @@ export interface PriceMark {
   title: string;
   color: string;
   dashed?: boolean;
+  /** Hide the price-axis tag (keeps the line title) for secondary levels. */
+  quiet?: boolean;
+}
+
+/** A free line (e.g. a Gann angle) as [timeMs, price] points; may run past the last bar. */
+export interface ChartLine {
+  pts: [number, number][];
+  color: string;
+  title?: string;
+  width?: 1 | 2 | 3;
+  dashed?: boolean;
 }
 
 export interface LWOverlays {
@@ -69,6 +80,7 @@ export function LWChart({
   intraday = false,
   overlays = { ema25: true, ema50: true, volume: true },
   marks = [],
+  lines = [],
   label,
 }: {
   candles: Candle[];
@@ -76,6 +88,7 @@ export function LWChart({
   intraday?: boolean;
   overlays?: LWOverlays;
   marks?: PriceMark[];
+  lines?: ChartLine[];
   label: string;
 }) {
   const { skin } = useApp();
@@ -115,6 +128,19 @@ export function LWChart({
       wickDownColor: down,
     });
     price.setData(bars.map((b) => ({ time: b.time, open: b.o, high: b.h, low: b.l, close: b.c })));
+    // Bursa sub-ringgit prices trade in half-sen ticks: show 3 decimals.
+    const lastC = bars.length ? bars[bars.length - 1].c : 1;
+    const pf = lastC < 1 ? { type: "price" as const, precision: 3, minMove: 0.001 } : { type: "price" as const, precision: 2, minMove: 0.01 };
+    const keyLevels = marks.filter((m) => !m.quiet).map((m) => m.price);
+    price.applyOptions({
+      priceFormat: pf,
+      // keep entry, cut loss and every TP inside the visible range
+      autoscaleInfoProvider: (orig: () => { priceRange: { minValue: number; maxValue: number } } | null) => {
+        const r = orig();
+        if (!r || !keyLevels.length) return r;
+        return { ...r, priceRange: { minValue: Math.min(r.priceRange.minValue, ...keyLevels), maxValue: Math.max(r.priceRange.maxValue, ...keyLevels) } };
+      },
+    });
 
     if (overlays.volume) {
       const vol = chart.addSeries(HistogramSeries, { priceFormat: { type: "volume" }, priceScaleId: "vol", lastValueVisible: false, priceLineVisible: false });
@@ -151,17 +177,41 @@ export function LWChart({
       }
     }
     for (const m of marks) {
-      price.createPriceLine({ price: m.price, color: m.color, lineWidth: 2, lineStyle: m.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: true, title: m.title });
+      price.createPriceLine({ price: m.price, color: m.color, lineStyle: m.dashed ? LineStyle.Dashed : LineStyle.Solid, axisLabelVisible: !m.quiet, title: m.title, lineWidth: m.quiet ? 1 : 2 });
     }
 
-    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - (intraday ? 90 : 130)), to: bars.length + 4 });
+    let ahead = 0;
+    const lastT = bars.length ? bars[bars.length - 1].time : 0;
+    for (const ln of lines) {
+      const s = chart.addSeries(LineSeries, {
+        color: ln.color,
+        lineWidth: ln.width ?? 1,
+        lineStyle: ln.dashed ? LineStyle.Dashed : LineStyle.Solid,
+        priceLineVisible: false,
+        lastValueVisible: false,
+        title: ln.title,
+        crosshairMarkerVisible: false,
+        priceFormat: pf,
+        autoscaleInfoProvider: () => null, // do not let projected lines squash the candles
+      });
+      const pts: { time: UTCTimestamp; value: number }[] = [];
+      for (const [t, v] of ln.pts) {
+        const time = toTime(t, intraday);
+        if (pts.length && pts[pts.length - 1].time >= time) continue;
+        pts.push({ time, value: v });
+      }
+      s.setData(pts);
+      ahead = Math.max(ahead, pts.filter((p) => p.time > lastT).length);
+    }
+
+    chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, bars.length - (intraday ? 90 : 130)), to: bars.length + Math.max(4, ahead) });
     return () => {
       chart.remove();
       chartRef.current = null;
     };
     // Rebuild only when the data actually changes, not on every parent render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [dataKey(candles), intraday, overlays.ema25, overlays.ema50, overlays.volume, overlays.fib, overlays.fvg, JSON.stringify(marks), skin]);
+  }, [dataKey(candles), intraday, overlays.ema25, overlays.ema50, overlays.volume, overlays.fib, overlays.fvg, JSON.stringify(marks), JSON.stringify(lines), skin]);
 
   return (
     <div className="relative w-full" style={{ height }} role="img" aria-label={label}>

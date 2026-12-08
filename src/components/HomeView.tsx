@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowUpRight, BookOpen, LayoutGrid, LineChart, Ruler, Radar } from "lucide-react";
+import { Activity, ArrowUpRight, BookOpen, LayoutGrid, LineChart, Ruler, Radar, Target } from "lucide-react";
 import { useApp, type CurriculumTab, type View } from "./AppProvider";
 import { DualMarket } from "./DualMarket";
 import { CinematicHero } from "./CinematicHero";
@@ -20,11 +20,12 @@ interface Entry {
 
 const ENTRIES: Entry[] = [
   { view: "monitor", no: "01", label: "Monitor Live", desc: "Pantau kaunter MYX & US + pelan BTST/Intraday/Swing.", Icon: Activity },
-  { view: "ilmu", tab: "akademi", no: "02", label: "Akademi A–Z", desc: "32 pelajaran berstruktur dari asas ke lanjutan.", Icon: BookOpen },
-  { view: "ilmu", tab: "pusat", no: "03", label: "Pusat Ilmu", desc: "33 kad visual konsep teknikal & risiko.", Icon: LayoutGrid },
-  { view: "terminal", no: "04", label: "Terminal & Plan", desc: "Carta, kalkulator lot/caj & jurnal dagangan.", Icon: LineChart },
-  { view: "fibonacci", no: "05", label: "Fibonacci", desc: "Retracement & extension interaktif.", Icon: Ruler },
-  { view: "pro-data", no: "06", label: "#Pro-Data", desc: "Radar setup & diagnostik suapan data langsung.", Icon: Radar },
+  { view: "cadangan", no: "02", label: "Cadangan", desc: "Saham Syariah untuk Swing, BTST & Intraday + Fibonacci & Gann.", Icon: Target },
+  { view: "ilmu", tab: "akademi", no: "03", label: "Akademi A–Z", desc: "32 pelajaran berstruktur dari asas ke lanjutan.", Icon: BookOpen },
+  { view: "ilmu", tab: "pusat", no: "04", label: "Pusat Ilmu", desc: "33 kad visual konsep teknikal & risiko.", Icon: LayoutGrid },
+  { view: "terminal", no: "05", label: "Terminal & Plan", desc: "Carta, kalkulator lot/caj & jurnal dagangan.", Icon: LineChart },
+  { view: "fibonacci", no: "06", label: "Fibonacci", desc: "Retracement & extension interaktif.", Icon: Ruler },
+  { view: "pro-data", no: "07", label: "#Pro-Data", desc: "Radar setup & diagnostik suapan data langsung.", Icon: Radar },
 ];
 
 function QuickNav() {

@@ -16,6 +16,7 @@ interface NavLink {
 const LINKS: NavLink[] = [
   { view: "utama", label: "Utama" },
   { view: "monitor", label: "Monitor Live" },
+  { view: "cadangan", label: "Cadangan" },
   { view: "ilmu", tab: "akademi", label: "Akademi A–Z" },
   { view: "ilmu", tab: "pusat", label: "Pusat Ilmu" },
   { view: "terminal", label: "Terminal & Plan" },

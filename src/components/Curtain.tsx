@@ -10,10 +10,11 @@ const EXPO = [0.76, 0, 0.24, 1] as const;
 const LABEL: Record<View, { no: string; name: string; sub: string }> = {
   utama: { no: "00", name: "Utama", sub: "Radar Ilmu Saham" },
   monitor: { no: "01", name: "Monitor Live", sub: "MYX · US · Pelan dagangan" },
-  ilmu: { no: "02", name: "Pusat Ilmu", sub: "Akademi A–Z · Kad visual · Kamus" },
-  terminal: { no: "03", name: "Terminal & Plan", sub: "Carta sebenar · Pelan risiko" },
-  fibonacci: { no: "04", name: "Fibonacci", sub: "Retracement · Extension" },
-  "pro-data": { no: "05", name: "Pro-Data", sub: "Data Yahoo Finance" },
+  cadangan: { no: "02", name: "Cadangan", sub: "Swing · BTST · Intraday · Fibonacci · Gann" },
+  ilmu: { no: "03", name: "Pusat Ilmu", sub: "Akademi A–Z · Kad visual · Kamus" },
+  terminal: { no: "04", name: "Terminal & Plan", sub: "Carta sebenar · Pelan risiko" },
+  fibonacci: { no: "05", name: "Fibonacci", sub: "Retracement · Extension" },
+  "pro-data": { no: "06", name: "Pro-Data", sub: "Data Yahoo Finance" },
 };
 
 /**
@@ -88,7 +89,7 @@ function CurtainPanel({ cover, target }: { cover: ReturnType<typeof useMotionVal
       <motion.div className="absolute inset-0 flex flex-col justify-between bg-[#0b0910] p-6 text-white sm:p-10" style={{ clipPath: clip }}>
         <div className="flex items-center justify-between">
           <p className="num text-[10px] uppercase tracking-[0.24em] text-white/50">Radar Ilmu Saham</p>
-          <p className="num text-[10px] uppercase tracking-[0.24em] text-white/50">{l.no} / 05</p>
+          <p className="num text-[10px] uppercase tracking-[0.24em] text-white/50">{l.no} / 06</p>
         </div>
         <div className="overflow-hidden">
           <motion.div style={{ y: textY, opacity: textO }}>

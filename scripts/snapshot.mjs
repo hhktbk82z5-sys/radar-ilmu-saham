@@ -72,3 +72,8 @@ for (let i = 0; i < ysyms.length; i += 25) {
 }
 await writeFile(path.join(OUT, "shariah-closes.json"), JSON.stringify({ capturedAt: sh.capturedAt, closes }));
 console.log(`syariah closes: ${Object.keys(closes).length}/${ysyms.length}`);
+
+// ── Picks: SWING / BTST / INTRADAY with Fibonacci, Gann and back-tests ──
+const picks = await json(`${BASE}/api/picks`);
+await writeFile(path.join(OUT, "picks.json"), JSON.stringify({ ...picks, source: "snapshot" }));
+console.log(`picks: ${Object.entries(picks.styles).map(([k, v]) => `${k} ${v.picks.length} (${v.variant})`).join(" · ")}`);
