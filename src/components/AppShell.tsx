@@ -10,6 +10,7 @@ import { HomeView } from "./HomeView";
 import { Monitor } from "./Monitor";
 import { ShariahScreener } from "./ShariahScreener";
 import { Picks } from "./Picks";
+import { IpoView } from "./IpoView";
 import { Navbar } from "./Navbar";
 import { ProData } from "./ProData";
 import { FibonacciView, TerminalView } from "./Studio";
@@ -30,6 +31,7 @@ const VIEWS: Record<View, ComponentType> = {
   utama: HomeView,
   monitor: MonitorView,
   cadangan: Picks,
+  ipo: IpoView,
   ilmu: Curriculum,
   terminal: TerminalView,
   fibonacci: FibonacciView,

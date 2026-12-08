@@ -6,8 +6,8 @@ import { useLiveMarketData, type LiveMarket } from "@/hooks/useLiveMarketData";
 import type { Timeframe } from "@/lib/types";
 
 export type Skin = "dark" | "light";
-export type CurriculumTab = "akademi" | "pusat" | "kamus";
-export type View = "utama" | "monitor" | "cadangan" | "ilmu" | "terminal" | "fibonacci" | "pro-data";
+export type CurriculumTab = "akademi" | "pusat" | "pustaka" | "kamus";
+export type View = "utama" | "monitor" | "cadangan" | "ipo" | "ilmu" | "terminal" | "fibonacci" | "pro-data";
 
 export interface NavOpts {
   tab?: CurriculumTab;
@@ -19,9 +19,11 @@ function parseHash(hash: string): { view: View; tab?: CurriculumTab } {
   const h = hash.replace(/^#/, "").toLowerCase();
   if (h === "monitor") return { view: "monitor" };
   if (h === "cadangan" || h === "picks") return { view: "cadangan" };
+  if (h === "ipo") return { view: "ipo" };
   if (h === "akademi") return { view: "ilmu", tab: "akademi" };
   if (h === "pusat") return { view: "ilmu", tab: "pusat" };
   if (h === "kamus") return { view: "ilmu", tab: "kamus" };
+  if (h === "pustaka" || h === "perpustakaan") return { view: "ilmu", tab: "pustaka" };
   if (h === "terminal" || h === "terminal-plan" || h === "jurnal") return { view: "terminal" };
   if (h === "fibonacci") return { view: "fibonacci" };
   if (h === "pro-data") return { view: "pro-data" };
@@ -29,7 +31,7 @@ function parseHash(hash: string): { view: View; tab?: CurriculumTab } {
 }
 
 function hashFor(v: View, tab?: CurriculumTab): string {
-  if (v === "ilmu") return tab === "pusat" ? "pusat" : tab === "kamus" ? "kamus" : "akademi";
+  if (v === "ilmu") return tab === "pusat" || tab === "kamus" || tab === "pustaka" ? tab : "akademi";
   if (v === "utama") return "utama";
   return v;
 }

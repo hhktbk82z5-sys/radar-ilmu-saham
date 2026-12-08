@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, ArrowUpRight, BookOpen, LayoutGrid, LineChart, Ruler, Radar, Target } from "lucide-react";
+import { Activity, ArrowUpRight, BookOpen, LayoutGrid, LineChart, Ruler, Radar, Rocket, Target } from "lucide-react";
 import { useApp, type CurriculumTab, type View } from "./AppProvider";
 import { DualMarket } from "./DualMarket";
 import { CinematicHero } from "./CinematicHero";
@@ -21,11 +21,12 @@ interface Entry {
 const ENTRIES: Entry[] = [
   { view: "monitor", no: "01", label: "Monitor Live", desc: "Pantau kaunter MYX & US + pelan BTST/Intraday/Swing.", Icon: Activity },
   { view: "cadangan", no: "02", label: "Cadangan", desc: "Saham Syariah untuk Swing, BTST & Intraday + Fibonacci & Gann.", Icon: Target },
-  { view: "ilmu", tab: "akademi", no: "03", label: "Akademi A–Z", desc: "32 pelajaran berstruktur dari asas ke lanjutan.", Icon: BookOpen },
-  { view: "ilmu", tab: "pusat", no: "04", label: "Pusat Ilmu", desc: "33 kad visual konsep teknikal & risiko.", Icon: LayoutGrid },
-  { view: "terminal", no: "05", label: "Terminal & Plan", desc: "Carta, kalkulator lot/caj & jurnal dagangan.", Icon: LineChart },
-  { view: "fibonacci", no: "06", label: "Fibonacci", desc: "Retracement & extension interaktif.", Icon: Ruler },
-  { view: "pro-data", no: "07", label: "#Pro-Data", desc: "Radar setup & diagnostik suapan data langsung.", Icon: Radar },
+  { view: "ipo", no: "03", label: "IPO Bursa", desc: "Setiap IPO sejak 2024 dianalisis A–Z: tawaran, fundamental, penilaian, prestasi.", Icon: Rocket },
+  { view: "ilmu", tab: "akademi", no: "04", label: "Akademi A–Z", desc: "32 pelajaran berstruktur + rujukan buku, video & artikel.", Icon: BookOpen },
+  { view: "ilmu", tab: "pusat", no: "05", label: "Pusat Ilmu", desc: "33 kad visual konsep teknikal & risiko.", Icon: LayoutGrid },
+  { view: "terminal", no: "06", label: "Terminal & Plan", desc: "Carta, kalkulator lot/caj & jurnal dagangan.", Icon: LineChart },
+  { view: "fibonacci", no: "07", label: "Fibonacci", desc: "Retracement & extension interaktif.", Icon: Ruler },
+  { view: "pro-data", no: "08", label: "#Pro-Data", desc: "Radar setup & diagnostik suapan data langsung.", Icon: Radar },
 ];
 
 function QuickNav() {

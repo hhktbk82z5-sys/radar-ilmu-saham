@@ -77,3 +77,7 @@ console.log(`syariah closes: ${Object.keys(closes).length}/${ysyms.length}`);
 const picks = await json(`${BASE}/api/picks`);
 await writeFile(path.join(OUT, "picks.json"), JSON.stringify({ ...picks, source: "snapshot" }));
 console.log(`picks: ${Object.entries(picks.styles).map(([k, v]) => `${k} ${v.picks.length} (${v.variant})`).join(" · ")}`);
+
+const ipo = await json(`${BASE}/api/ipo`);
+await writeFile(path.join(OUT, "ipo.json"), JSON.stringify({ ...ipo, source: "snapshot" }));
+console.log(`ipo: ${ipo.rows.length} IPO · ${ipo.rows.filter((r) => r.perf).length} dengan harga Yahoo`);
