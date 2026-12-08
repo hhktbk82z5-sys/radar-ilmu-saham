@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "snapshot": "node scripts/snapshot.mjs"
+    "snapshot": "node scripts/snapshot.mjs",
+    "examples": "node scripts/lessonExamples.mjs"
   },
   "dependencies": {
     "framer-motion": "^14.14.0",

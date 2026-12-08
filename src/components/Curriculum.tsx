@@ -51,6 +51,7 @@ import { LESSON_MINUTES, LEVEL_TONE, MODULE_META, TAKEAWAYS } from "@/data/modul
 import { useLocalStorage } from "@/hooks/useLocalStorage";
 import { useApp, type CurriculumTab } from "./AppProvider";
 import { LessonLab } from "./LessonLab";
+import { RealExample } from "./RealExample";
 import { Kicker, Pill, cx } from "./ui";
 
 const MODULE_ICON: Record<string, LucideIcon> = {
@@ -304,6 +305,7 @@ function AcademyList({ lessons, done, setDone }: { lessons: typeof ACADEMY; done
                     </ul>
                   )}
                 </div>
+                <RealExample n={l.n} accent={accent} />
                 <LessonFigures n={l.n} />
                 <div>
                   <p className="num text-[10px] uppercase tracking-wider text-mute">Contoh Praktikal</p>
@@ -492,7 +494,7 @@ function LessonFigures({ n }: { n: number }) {
   return (
     <div>
       <p className="num flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-mute">
-        <ImageIcon aria-hidden className="h-3.5 w-3.5" /> Gambar Rajah
+        <ImageIcon aria-hidden className="h-3.5 w-3.5" /> Rajah Konsep
       </p>
       <div className={cx("mt-2 grid gap-px overflow-hidden rounded-[2px] border border-line bg-line", figs.length > 1 && "sm:grid-cols-2")}>
         {figs.map((f) => (
