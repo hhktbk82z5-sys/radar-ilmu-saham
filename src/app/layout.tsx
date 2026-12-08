@@ -15,6 +15,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
+  viewportFit: "cover",
   themeColor: [
     { media: "(prefers-color-scheme: dark)", color: "#0A0A0A" },
     { media: "(prefers-color-scheme: light)", color: "#F8F7F3" },
@@ -29,6 +30,16 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ms" data-skin="light" className={`${interTight.variable} ${jakarta.variable} ${jetbrains.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: skinScript }} />
+        {/* App (PWA): laluan relatif supaya berfungsi di akar domain atau sub-laluan */}
+        <link rel="manifest" href="manifest.webmanifest" />
+        <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+        <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+        <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-title" content="Radar Saham" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="format-detection" content="telephone=no" />
       </head>
       <body className="antialiased">{children}</body>
     </html>

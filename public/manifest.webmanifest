@@ -1,0 +1,27 @@
+{
+  "name": "Radar Ilmu Saham",
+  "short_name": "Radar Saham",
+  "description": "Ilmu & data saham patuh Syariah Bursa: Akademi A–Z, IPO, cadangan Swing/BTST/Intraday, Fibonacci dan jurnal.",
+  "lang": "ms",
+  "id": "./",
+  "start_url": "./#utama",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#F8F7F3",
+  "theme_color": "#F8F7F3",
+  "categories": ["finance", "education"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml" }
+  ],
+  "shortcuts": [
+    { "name": "Monitor Live", "url": "./#monitor", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Cadangan", "url": "./#cadangan", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "IPO", "url": "./#ipo", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Akademi A–Z", "url": "./#akademi", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

@@ -360,3 +360,19 @@ details > summary::-webkit-details-marker {
   scrollbar-width: thin;
   scrollbar-color: var(--line) transparent;
 }
+
+/* ── App (PWA) di iPad/iPhone ─────────────────────────────── */
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+body {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+@media (display-mode: standalone) {
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+}

@@ -17,6 +17,7 @@ import { FibonacciView, TerminalView } from "./Studio";
 import { TopTicker } from "./TopTicker";
 import { Page } from "./motion";
 import { useCurtain } from "./Curtain";
+import { PwaSetup } from "./PwaSetup";
 
 function MonitorView() {
   return (
@@ -53,6 +54,7 @@ export function AppShell() {
   return (
     <>
       <Preloader />
+      <PwaSetup />
       <Navbar />
       <TopTicker />
       <main id="kandungan" className="w-full">
