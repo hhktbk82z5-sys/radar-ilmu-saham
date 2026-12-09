@@ -8,3 +8,4 @@ next-env.d.ts
 *.log
 scripts/research/data.json
 scripts/research/results.json
+out-files.json
