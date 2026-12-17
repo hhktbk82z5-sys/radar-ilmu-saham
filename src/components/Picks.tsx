@@ -30,6 +30,11 @@ export function Picks() {
   const key = `${market}-${style}`;
   const pick = res?.picks[sel[key] ?? 0] ?? res?.picks[0] ?? null;
   const usCount = data?.usUniverse?.passed ?? 0;
+  const [shown, setShown] = useState<Record<string, number>>({});
+  const [q, setQ] = useState("");
+  const limit = shown[key] ?? 20;
+  const ql = q.trim().toLowerCase();
+  const list = (res?.picks ?? []).map((p, i) => ({ p, i })).filter(({ p }) => !ql || p.ticker.toLowerCase().includes(ql) || p.name.toLowerCase().includes(ql) || p.code.toLowerCase().includes(ql));
 
   return (
     <section id="cadangan" aria-labelledby="cadangan-title" className="border-b border-hair">
@@ -113,11 +118,35 @@ export function Picks() {
                 </p>
               ) : (
                 <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
-                  <ol className="border-b border-hair lg:border-b-0 lg:border-r" aria-label={`Senarai cadangan ${STYLE_META[style].title}`}>
-                    {res.picks.map((p, i) => (
-                      <PickRow key={p.tv} p={p} i={i} active={pick?.tv === p.tv} onClick={() => setSel((x) => ({ ...x, [key]: i }))} />
-                    ))}
-                  </ol>
+                  <div className="border-b border-hair lg:border-b-0 lg:border-r">
+                    {res.picks.length > 8 && (
+                      <div className="border-b border-hair px-4 py-3 sm:px-6">
+                        <input
+                          type="search"
+                          value={q}
+                          onChange={(e) => setQ(e.target.value)}
+                          placeholder={`Cari dalam ${res.picks.length} kaunter…`}
+                          aria-label="Cari kaunter dalam senarai cadangan"
+                          className="num w-full rounded-full border border-hair bg-transparent px-4 py-2.5 text-[13px] text-ink outline-none placeholder:text-faint focus:border-ink"
+                        />
+                      </div>
+                    )}
+                    <ol aria-label={`Senarai cadangan ${STYLE_META[style].title}`}>
+                      {list.slice(0, ql ? list.length : limit).map(({ p, i }) => (
+                        <PickRow key={p.tv} p={p} i={i} active={pick?.tv === p.tv} onClick={() => setSel((x) => ({ ...x, [key]: i }))} />
+                      ))}
+                    </ol>
+                    {ql && list.length === 0 && <p className="px-4 py-6 text-center text-[12px] text-mute">Tiada padanan dalam senarai ini.</p>}
+                    {!ql && list.length > limit && (
+                      <button
+                        type="button"
+                        onClick={() => setShown((x) => ({ ...x, [key]: limit + 20 }))}
+                        className="num w-full cursor-pointer border-t border-hair px-4 py-4 text-[12px] font-bold uppercase tracking-wider text-ink hover:bg-[var(--glass-hair)]"
+                      >
+                        Tunjuk {Math.min(20, list.length - limit)} lagi · baki {list.length - limit}
+                      </button>
+                    )}
+                  </div>
                   <AnimatePresence mode="wait">
                     {pick && (
                       <motion.div key={pick.tv} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -16 }} transition={{ duration: 0.4, ease: EASE }}>
@@ -154,7 +183,7 @@ function Funnel({ market, style, res, data }: { market: PMarket; style: Style; r
     [res.liquid ?? null, "Cukup aktif", `Purata dagangan ≥ ${minVal} sehari`],
     [res.passed, "Ada setup", `Syarat ${STYLE_META[style].title} dipenuhi hari ini`],
     [res.verified, "Disahkan carta", "Fibonacci, Gann & ujian semula lulus"],
-    [res.picks.length, "Dipaparkan", res.verified > res.picks.length ? `${res.picks.length} terbaik (ikut skor)` : "Semua yang lulus"],
+    [res.picks.length, "Dipaparkan", "Semua yang lulus, disusun ikut skor"],
   ];
   const max = steps[0][0] ?? 1;
   return (

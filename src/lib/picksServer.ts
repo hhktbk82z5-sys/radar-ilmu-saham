@@ -186,9 +186,10 @@ function finish(checks: WCheck[]): { score: number; checks: WCheck[] } | null {
 }
 
 /** How many screened stocks get their candles checked (stage 2 decides for BTST / intraday). */
-const CANDIDATES: Record<Style, number> = { SWING: 90, BTST: 130, INTRADAY: 60 };
-/** Every verified stock is shown, up to this many per style (ranked). */
-const PICKS = 20;
+const CANDIDATES: Record<Style, number> = { SWING: 300, BTST: 300, INTRADAY: 300 };
+/** Every verified stock is shown. The top FULL keep the long chart; the rest a shorter one to keep the payload light. */
+const FULL = 20;
+const SHORT_BARS = 70;
 const BASKET = 30;
 const TRIM: Record<Style, number> = { SWING: 160, BTST: 60, INTRADAY: 120 };
 
@@ -294,7 +295,7 @@ async function runStyle(style: Style, m: PMarket, rows: TVRow[], basket: TVRow[]
     passed: passed.length,
     verified: ok.length,
     agg: mergeBt(ok.map((p) => p.bt)),
-    picks: ok.slice(0, PICKS),
+    picks: ok.map((p, i) => (i < FULL ? p : { ...p, candles: p.candles.slice(-SHORT_BARS) })),
   };
 }
 
