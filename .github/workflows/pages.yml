@@ -1,9 +1,13 @@
 # Terbitkan versi app (PWA) ke GitHub Pages.
 # Perlu: repo PUBLIC (atau pelan GitHub berbayar), dan Settings → Pages → Source: "GitHub Actions".
-# Jalankan secara manual: tab Actions → "App (GitHub Pages)" → Run workflow.
+# Berjalan sendiri setiap kali data baharu ditolak ke main (setiap jam waktu pasaran),
+# atau secara manual: tab Actions → "App (GitHub Pages)" → Run workflow.
+# Dilangkau senyap selagi repo masih private.
 name: App (GitHub Pages)
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -17,6 +21,7 @@ concurrency:
 
 jobs:
   build:
+    if: github.event.repository.visibility == 'public'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
