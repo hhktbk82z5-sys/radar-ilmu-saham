@@ -94,9 +94,13 @@ export interface Pick {
   bt: Backtest;
   tf: "1d" | "1h";
   candles: CRow[];
+  /** Proven strategies (positive back-test) that fire on this stock now; the first drives the plan. */
+  by?: VariantId[];
+  /** Other well-known setups of the same style that also fire (not proven on this market's basket). */
+  also?: VariantId[];
 }
 
-export type VariantId = "S_PULL" | "S_BRK" | "S_MACD" | "B_RSI2" | "B_IBS" | "B_STR" | "I_ORB" | "I_VWAP" | "I_LW";
+export type VariantId = "S_PULL" | "S_BRK" | "S_MACD" | "S_TT" | "S_TURTLE" | "S_WEIN" | "S_BB" | "S_ICHI" | "B_RSI2" | "B_IBS" | "B_STR" | "I_ORB" | "I_VWAP" | "I_LW";
 
 export interface VariantResult {
   id: VariantId;
@@ -109,6 +113,8 @@ export interface VariantResult {
 
 export interface StyleResult {
   market?: PMarket;
+  /** Every strategy whose back-test after costs was positive (min. 15 trades); picks may come from any of them. */
+  used?: VariantId[];
   /** Liquid counters that went into the screen (after the minimum-turnover filter). */
   liquid?: number;
   /** Strategy used for the picks: the best back-tested variant on the liquid basket. */
@@ -155,6 +161,11 @@ export const STYLE_META: Record<Style, { title: string; hold: string; tf: "1d" |
  */
 export const VARIANTS: Record<Style, { id: VariantId; name: string; rule: string; exit: string; src: string }[]> = {
   SWING: [
+    { id: "S_TT", name: "Trend Template + pivot breakout (SEPA)", rule: "Peringkat 2: harga > SMA50 > SMA150 > SMA200, SMA200 naik sebulan, ≥ 30% atas paras rendah 52 minggu dan ≤ 25% dari paras tinggi 52 minggu; beli bila tutup pecah paras tinggi 20 hari dengan volum ≥ 1.4×", exit: "+2×ATR / −1.5×ATR", src: "Mark Minervini — Trade Like a Stock Market Wizard (2013); William O'Neil — How to Make Money in Stocks (CAN SLIM)" },
+    { id: "S_TURTLE", name: "Turtle — pecah paras tinggi 20 hari", rule: "Tutup pertama di atas paras tertinggi 20 hari sebelumnya (saluran Donchian)", exit: "+2×ATR / −1.5×ATR", src: "Richard Dennis & William Eckhardt — peraturan Turtle; Curtis Faith, Way of the Turtle (2007)" },
+    { id: "S_WEIN", name: "Weinstein — masuk Peringkat 2", rule: "Tutup melintasi atas SMA150 (≈ purata 30 minggu) yang sedang naik, dengan volum ≥ 1.5× purata", exit: "+2×ATR / −1.5×ATR", src: "Stan Weinstein — Secrets for Profiting in Bull and Bear Markets (1988)" },
+    { id: "S_BB", name: "Bollinger Squeeze breakout", rule: "Lebar jalur Bollinger (20, 2) berada di 20% paling sempit dalam 6 bulan, kemudian tutup pecah jalur atas dengan volum ≥ 1.2×", exit: "+2×ATR / −1.5×ATR", src: "John Bollinger — Bollinger on Bollinger Bands (2001), 'Method I'" },
+    { id: "S_ICHI", name: "Ichimoku — Tenkan silang Kijun atas awan", rule: "Tenkan-sen (9) silang ke atas Kijun-sen (26) dan harga tutup di atas awan Kumo", exit: "+2×ATR / −1.5×ATR", src: "Goichi Hosoda — Ichimoku Kinko Hyo; Nicole Elliott, Ichimoku Charts (2007)" },
     { id: "S_PULL", name: "Pullback EMA20 dalam trend", rule: "Harga > EMA50 > EMA200, EMA20 > EMA50, harga −1%…+4% dari EMA20, RSI 45–65, MACD > isyarat", exit: "+2×ATR / −1.5×ATR", src: "Analisis teknikal klasik (trend + pullback)" },
     { id: "S_BRK", name: "Breakout paras tinggi 1 bulan", rule: "Tutup ≥ 98% paras tertinggi 20 hari, naik dari semalam, volum ≥ 1.5× purata, harga > EMA50", exit: "+2×ATR / −1.5×ATR", src: "Darvas / Minervini — breakout dengan volum" },
     { id: "S_MACD", name: "MACD silang naik", rule: "MACD baru silang atas garis isyarat, harga > EMA50, RSI > 50", exit: "+2×ATR / −1.5×ATR", src: "Gerald Appel — MACD" },
@@ -400,7 +411,24 @@ export interface Ind {
   v20: (number | null)[];
   hh20: (number | null)[]; // highest high of the previous 20 bars
   vwap: (number | null)[];
+  s50: (number | null)[];
+  s150: (number | null)[];
+  hi52: (number | null)[]; // highest high of the last 252 bars (incl. this one)
+  lo52: (number | null)[];
+  bbU: (number | null)[];
+  bw: (number | null)[]; // Bollinger bandwidth (upper − lower) ÷ middle
+  tk: (number | null)[]; // Ichimoku Tenkan-sen (9)
+  kj: (number | null)[]; // Kijun-sen (26)
+  kumo: (number | null)[]; // top of the cloud under bar i (spans plotted 26 bars ahead)
 }
+
+const roll = (c: Candle[], n: number, f: (x: Candle) => number, pick: (a: number[]) => number) =>
+  c.map((_, i) => (i >= n - 1 ? pick(c.slice(i - n + 1, i + 1).map(f)) : null));
+const mid = (c: Candle[], n: number) => {
+  const hi = roll(c, n, (x) => x.h, (a) => Math.max(...a));
+  const lo = roll(c, n, (x) => x.l, (a) => Math.min(...a));
+  return hi.map((h, i) => (h === null || lo[i] === null ? null : (h + (lo[i] as number)) / 2));
+};
 
 const mytDay = (t: number) => new Date(t + 8 * 3_600_000).toISOString().slice(0, 10); // Bursa session date
 
@@ -424,7 +452,29 @@ export function indicators(c: Candle[], intraday: boolean): Ind {
       vwap.push(vv ? pv / vv : null);
     }
   }
+  const s20 = sma(cl, 20);
+  const sd = cl.map((_, i) => {
+    const m = s20[i];
+    if (m === null || m === undefined || i < 19) return null;
+    const w = cl.slice(i - 19, i + 1);
+    return Math.sqrt(w.reduce((a, x) => a + (x - m) ** 2, 0) / 20);
+  });
+  const tk = mid(c, 9), kj = mid(c, 26), sB = mid(c, 52);
+  const sA = tk.map((t, i) => (t === null || kj[i] === null ? null : (t + (kj[i] as number)) / 2));
+  const kumo = c.map((_, i) => {
+    const a = sA[i - 26], b = sB[i - 26];
+    return a === null || a === undefined || b === null || b === undefined ? null : Math.max(a, b);
+  });
   return {
+    s50: sma(cl, 50),
+    s150: sma(cl, 150),
+    hi52: roll(c, 252, (x) => x.h, (a) => Math.max(...a)),
+    lo52: roll(c, 252, (x) => x.l, (a) => Math.min(...a)),
+    bbU: s20.map((m, i) => (m === null || m === undefined || sd[i] === null ? null : m + 2 * (sd[i] as number))),
+    bw: s20.map((m, i) => (m === null || m === undefined || !m || sd[i] === null ? null : (4 * (sd[i] as number)) / m)),
+    tk,
+    kj,
+    kumo,
     c,
     e10: ema(cl, 10),
     e20: ema(cl, 20),
@@ -456,6 +506,30 @@ export function signal(id: VariantId, d: Ind, i: number): boolean {
       return d.hh20[i] !== null && x.c >= (d.hh20[i] as number) * 0.98 && x.c > p.c && volX >= 1.5 && x.c > E50;
     case "S_MACD":
       return (H ?? 0) > 0 && (d.hist[i - 1] ?? 0) <= 0 && x.c > E50 && R > 50;
+    case "S_TT": {
+      const a = d.s50[i], b = d.s150[i], c2 = d.s200[i], c2m = d.s200[i - 20], hi = d.hi52[i], lo = d.lo52[i], hh = d.hh20[i];
+      if (a == null || b == null || c2 == null || c2m == null || hi == null || lo == null || hh == null) return false;
+      return x.c > a && a > b && b > c2 && c2 > c2m && x.c >= lo * 1.3 && x.c >= hi * 0.75 && x.c > hh && volX >= 1.4;
+    }
+    case "S_TURTLE": {
+      const hh = d.hh20[i], hp = d.hh20[i - 1];
+      return hh != null && hp != null && x.c > hh && p.c <= hp;
+    }
+    case "S_WEIN": {
+      const m = d.s150[i], mp = d.s150[i - 1], m10 = d.s150[i - 10];
+      return m != null && mp != null && m10 != null && x.c > m && p.c <= mp && m > m10 && volX >= 1.5;
+    }
+    case "S_BB": {
+      const u = d.bbU[i], up = d.bbU[i - 1], bwp = d.bw[i - 1];
+      if (u == null || up == null || bwp == null || i < 130) return false;
+      const hist = d.bw.slice(i - 126, i).filter((v): v is number => v != null).sort((a, b) => a - b);
+      const p20 = hist[Math.floor(hist.length * 0.2)];
+      return x.c > u && p.c <= up && p20 !== undefined && bwp <= p20 && volX >= 1.2;
+    }
+    case "S_ICHI": {
+      const t = d.tk[i], k = d.kj[i], tp = d.tk[i - 1], kp = d.kj[i - 1], cl = d.kumo[i];
+      return t != null && k != null && tp != null && kp != null && cl != null && t > k && tp <= kp && x.c > cl && x.c > k;
+    }
     case "B_RSI2":
       return S200 !== null && x.c > S200 && (d.r2[i] ?? 100) < 5;
     case "B_IBS":
@@ -594,6 +668,20 @@ export function liveChecks(
   const out: WCheck[] = [];
   const add = (label: string, ok: boolean, value: string, w: number, req = false) => out.push({ label, ok, value, w, req });
   const f = (x: number | null | undefined, dp = 3) => (x === null || x === undefined || !Number.isFinite(x) ? "—" : x.toFixed(dp));
+  if (id === "S_TT" || id === "S_TURTLE" || id === "S_WEIN" || id === "S_BB" || id === "S_ICHI") {
+    const d = indicators(c, false);
+    const i = c.length - 1;
+    const ok = signal(id, d, i);
+    const lab: Record<string, [string, string]> = {
+      S_TT: ["Trend Template lulus & pecah paras tinggi 20 hari (carta)", `Tinggi 52M ${f(d.hi52[i])} · SMA150 ${f(d.s150[i])}`],
+      S_TURTLE: ["Tutup pertama atas saluran Donchian 20 hari (carta)", `Donchian ${f(d.hh20[i])}`],
+      S_WEIN: ["Silang atas SMA150 yang naik, dengan volum (carta)", `SMA150 ${f(d.s150[i])}`],
+      S_BB: ["Squeeze 6 bulan, kemudian pecah jalur atas (carta)", `Jalur atas ${f(d.bbU[i])}`],
+      S_ICHI: ["Tenkan silang Kijun, harga atas awan (carta)", `Kijun ${f(d.kj[i])} · Awan ${f(d.kumo[i])}`],
+    };
+    add(lab[id][0], ok, lab[id][1], 2, true);
+    return { checks: out };
+  }
   if (id === "B_RSI2" || id === "B_IBS") {
     const d = indicators(c, false);
     const i = c.length - 1;

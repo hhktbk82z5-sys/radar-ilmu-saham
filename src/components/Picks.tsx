@@ -4,13 +4,36 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Check, ExternalLink, X } from "lucide-react";
 import { usePicks } from "@/hooks/usePicks";
-import { GANN_STATUS, MARKET_STYLES, STYLE_META, costOf, fromRows, type PMarket, type Pick, type PicksPayload, type Style, type StyleResult } from "@/lib/picks";
+import { GANN_STATUS, MARKET_STYLES, STYLE_META, costOf, fromRows, type VariantId, type PMarket, type Pick, type PicksPayload, type Style, type StyleResult } from "@/lib/picks";
 import { pct, price, snapTime } from "@/utils/format";
 import { LWChart, type ChartLine, type PriceMark } from "./LWChart";
 import { SectionHead, cx } from "./ui";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
 const PM = (m: PMarket | undefined) => (v: number) => price(v, m === "US" ? "USD" : "MYR");
+/** Short name of the trader / author behind each setup, for badges. */
+const SIFU: Record<VariantId, string> = {
+  S_TT: "Minervini", S_TURTLE: "Turtle", S_WEIN: "Weinstein", S_BB: "Bollinger", S_ICHI: "Ichimoku", S_PULL: "Pullback EMA20", S_BRK: "Darvas",
+  S_MACD: "MACD Appel", B_RSI2: "Connors RSI2", B_IBS: "IBS", B_STR: "Tutup kuat", I_ORB: "ORB Crabel", I_VWAP: "VWAP", I_LW: "Larry Williams",
+};
+function SifuBadges({ by, also, small }: { by?: VariantId[]; also?: VariantId[]; small?: boolean }) {
+  if (!by?.length && !also?.length) return null;
+  const cls = small ? "px-1.5 py-0.5 text-[9px]" : "px-2 py-0.5 text-[10px]";
+  return (
+    <>
+      {by?.map((id) => (
+        <span key={id} className={cx("num rounded-full bg-up/12 text-up", cls)} title="Strategi terbukti (ujian semula positif selepas kos) yang memberi isyarat">
+          ✓ {SIFU[id]}
+        </span>
+      ))}
+      {also?.map((id) => (
+        <span key={id} className={cx("num rounded-full border border-line text-mute", cls)} title="Setup terkenal lain yang turut memberi isyarat, tetapi belum terbukti di pasaran ini">
+          + {SIFU[id]}
+        </span>
+      ))}
+    </>
+  );
+}
 const MARKET_LABEL: Record<PMarket, string> = { MYX: "Bursa Malaysia", US: "Pasaran US" };
 const GANN_COLOR: Record<string, string> = { "4x1": "#8e7cc3", "2x1": "#4a90e2", "1x1": "#111111", "1x2": "#e0a43a", "1x4": "#ef6a5f" };
 const day = (t: number) => new Date(t).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
@@ -215,7 +238,7 @@ function Funnel({ market, style, res, data }: { market: PMarket; style: Style; r
 function Method() {
   const steps = [
     ["01", "Saring", "Semua saham patuh Syariah Bursa (senarai SC Malaysia) dan saham US yang lulus saringan AAOIFI diimbas dengan indikator TradingView: EMA, RSI, MACD, ADX, VWAP, volum."],
-    ["02", "Uji", "3 strategi daripada buku & kajian (Connors, Crabel, Zarattini & Aziz, Larry Williams…) diuji semula pada 30 saham Syariah paling aktif setiap pasaran, 2 tahun, selepas kos. Yang terbaik dipilih."],
+    ["02", "Uji", "Setup sifu terkenal — Minervini, O'Neil, Darvas, Turtle, Weinstein, Bollinger, Ichimoku, Connors, Crabel, Larry Williams — diuji semula 2 tahun pada 30 saham Syariah paling aktif setiap pasaran, selepas kos. Hanya yang terbukti untung digunakan."],
     ["03", "Lukis", "Setiap calon disahkan dengan carta sebenar Yahoo: Fibonacci untuk pullback & TP1–TP3, sudut Gann untuk kekuatan trend, rekod strategi pada saham itu."],
   ];
   return (
@@ -240,19 +263,27 @@ function Method() {
 
 function Strategy({ style, res, market }: { style: Style; res: StyleResult; market: PMarket }) {
   const best = res.compare.find((v) => v.id === res.variant)!;
+  const used = res.used ?? [res.variant];
+  const usedV = used.map((id) => res.compare.find((v) => v.id === id)!).filter(Boolean);
   const maxWin = Math.max(60, ...res.compare.map((v) => v.bt.winRate ?? 0));
   const negative = (best.bt.avgRet ?? 0) <= 0;
   return (
     <div className="grid grid-cols-1 gap-6 border-b border-hair px-4 py-6 sm:px-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
       <div>
-        <p className="num text-[10px] uppercase tracking-[0.2em] text-mute">Strategi paling berjaya · {STYLE_META[style].title}</p>
-        <p className="display mt-2 text-3xl text-ink">{best.name}</p>
-        <p className="mt-2 text-[13px] leading-relaxed text-mute">{best.rule}</p>
+        <p className="num text-[10px] uppercase tracking-[0.2em] text-mute">
+          {negative ? "Strategi paling kurang rugi" : `${used.length} strategi sifu terbukti`} · {STYLE_META[style].title} · {MARKET_LABEL[market]}
+        </p>
+        <p className="display mt-2 text-3xl text-ink">{negative ? best.name : usedV.map((v) => SIFU[v.id]).join(" · ")}</p>
+        <p className="mt-2 text-[13px] leading-relaxed text-mute">
+          {negative
+            ? best.rule
+            : `${res.compare.length} setup terkenal diuji semula 2 tahun pada ${res.basket} saham Syariah paling aktif, selepas kos. Hanya yang memberi purata pulangan positif (min. 15 isyarat) digunakan; sesuatu saham layak jika sekurang-kurangnya satu daripadanya memberi isyarat hari ini.`}
+        </p>
         <p className="mt-2 text-[13px] leading-relaxed text-ink">
           <span className="num mr-1.5 text-[10px] uppercase tracking-[0.2em] text-mute">Keluar</span>
           {best.exit}
         </p>
-        <p className="mt-2 text-[12px] italic text-faint">Sumber: {best.src}</p>
+        {negative && <p className="mt-2 text-[12px] italic text-faint">Sumber: {best.src}</p>}
         <p className="num mt-3 text-[11px] uppercase tracking-wider text-mute">
           {res.passed} lulus saringan · {res.verified} disahkan carta · {res.picks.length} dipaparkan
         </p>
@@ -268,16 +299,21 @@ function Strategy({ style, res, market }: { style: Style; res: StyleResult; mark
         <p className="num mb-3 text-[10px] uppercase tracking-[0.2em] text-mute">Perbandingan ujian semula · {res.basket} saham Syariah paling aktif</p>
         <ul className="space-y-3">
           {res.compare.map((v, i) => {
-            const win = v.id === res.variant;
+            const win = used.includes(v.id);
             return (
               <li key={v.id} className={cx("rounded-xl border p-3", win ? "border-ink" : "border-hair")}>
                 <div className="flex items-baseline justify-between gap-2">
                   <p className={cx("text-[13px]", win ? "font-bold text-ink" : "text-mute")}>
-                    {win && <span className="num mr-2 rounded-full bg-ink px-2 py-0.5 text-[9px] uppercase tracking-wider text-canvas">Dipilih</span>}
+                    {win ? (
+                      <span className="num mr-2 rounded-full bg-ink px-2 py-0.5 text-[9px] uppercase tracking-wider text-canvas">Digunakan</span>
+                    ) : (
+                      <span className="num mr-2 rounded-full border border-line px-2 py-0.5 text-[9px] uppercase tracking-wider text-faint">Tidak lulus</span>
+                    )}
                     {v.name}
                   </p>
                   <p className="num shrink-0 text-[11px] tabular-nums text-mute">{v.bt.trades} isyarat</p>
                 </div>
+                <p className="mt-0.5 text-[11px] leading-snug text-mute">{v.rule}</p>
                 <p className="mt-0.5 truncate text-[11px] italic text-faint" title={v.src}>{v.src}</p>
                 <div className="mt-2 grid grid-cols-[1fr_auto_auto] items-center gap-3">
                   <span className="h-2 overflow-hidden rounded-full bg-[var(--glass-hair)]">
@@ -299,8 +335,8 @@ function Strategy({ style, res, market }: { style: Style; res: StyleResult; mark
           })}
         </ul>
         <p className="mt-2 text-[11px] text-faint">
-          Pulangan & kadar menang <b>selepas kos {market === "US" ? "US" : "Bursa"}</b> (~{costOf(style, market)}% pergi-balik). Dipilih ikut purata pulangan bersih setiap dagangan (min. 15 isyarat), kemudian kadar
-          menang.
+          Pulangan & kadar menang <b>selepas kos {market === "US" ? "US" : "Bursa"}</b> (~{costOf(style, market)}% pergi-balik). "Digunakan" = purata pulangan bersih setiap dagangan positif dengan min. 15 isyarat. Strategi
+          "tidak lulus" tidak digunakan walaupun popular — data tidak menyokongnya pada pasaran ini.
         </p>
       </div>
     </div>
@@ -334,6 +370,7 @@ function PickRow({ p, i, active, onClick }: { p: Pick; i: number; active: boolea
               Gann {g.label}
             </span>
             {p.bt.winRate !== null && <span className="num rounded-full border border-line px-1.5 py-0.5 text-[9px] text-mute">Sejarah {Math.round(p.bt.winRate)}% · {p.bt.trades}x</span>}
+            <SifuBadges by={p.by} also={p.also} small />
           </span>
         </span>
         <span className="text-right">
@@ -392,6 +429,12 @@ function Detail({ p, style }: { p: Pick; style: Style }) {
           <p className="truncate text-[13px] text-mute">
             {p.name} · {p.sector}
           </p>
+          {!!(p.by?.length || p.also?.length) && (
+            <p className="mt-2 flex flex-wrap items-center gap-1">
+              <span className="num mr-1 text-[10px] uppercase tracking-wider text-mute">Isyarat daripada</span>
+              <SifuBadges by={p.by} also={p.also} />
+            </p>
+          )}
         </div>
         <div className="text-right">
           <p className="num text-3xl font-bold tabular-nums text-ink">

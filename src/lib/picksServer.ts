@@ -6,6 +6,8 @@ import {
   STYLE_META,
   VARIANTS,
   backtest,
+  indicators,
+  signal,
   liveChecks,
   fibSwing,
   gann,
@@ -32,6 +34,9 @@ const COLS = [
   "close[1]", "change[1]", "MACD.macd[1]", "MACD.signal[1]", "High.1M", "SMA200", "SMA5",
   // US Shariah screen (AAOIFI financial ratios + business activity)
   "industry", "market_cap_basic", "total_debt", "cash_n_short_term_invest_fq",
+  // classic swing setups (stage 1 only; the daily chart confirms each signal)
+  "SMA50", "SMA150", "price_52_week_high", "price_52_week_low", "DonchCh20.Upper", "BB.upper",
+  "Ichimoku.CLine", "Ichimoku.BLine",
 ] as const;
 type Col = (typeof COLS)[number];
 type TVRow = { s: string; v: Record<Col, number | string | null> };
@@ -131,6 +136,45 @@ function screen(id: VariantId, r: TVRow): { score: number; checks: WCheck[] } | 
       adx();
       break;
     }
+    case "S_TT": {
+      const a = v("SMA50"), b = v("SMA150"), c2 = v("SMA200"), hi = v("price_52_week_high"), lo = v("price_52_week_low");
+      add("Peringkat 2: harga > SMA50 > SMA150 > SMA200", !!(a && b && c2 && close > a && a > b && b > c2), `SMA50 ${f2(a, 3)} · SMA200 ${f2(c2, 3)}`, 2, true);
+      add("≥ 30% atas paras rendah 52 minggu", !!lo && close >= lo * 1.3, `Rendah 52M ${f2(lo, 3)}`, 1, true);
+      add("≤ 25% dari paras tinggi 52 minggu", !!hi && close >= hi * 0.75, `Tinggi 52M ${f2(hi, 3)}`, 1, true);
+      add("Volum ≥ 1.4× purata (hari pecah)", relv >= 1.4, `${f2(relv)}× purata`, 1);
+      add("RSI(14) > 60 (kekuatan relatif)", rs !== null && rs > 60, `RSI ${f2(rs)}`, 1);
+      break;
+    }
+    case "S_TURTLE": {
+      const dc = v("DonchCh20.Upper");
+      add("Harga di paras tertinggi 20 hari", !!dc && close >= dc * 0.995, `Donchian ${f2(dc, 3)}`, 2, true);
+      add("Naik dari semalam", close > (v("close[1]") ?? Infinity), `Semalam ${f2(v("close[1]"), 3)}`, 1, true);
+      add("Harga > EMA200 (trend besar naik)", !!e200 && close > e200, `EMA200 ${f2(e200, 3)}`, 1);
+      add("Volum ≥ 1.2× purata", relv >= 1.2, `${f2(relv)}×`, 1);
+      adx();
+      break;
+    }
+    case "S_WEIN": {
+      const m = v("SMA150");
+      add("Harga baru di atas SMA150 (≤ 8%)", !!m && close > m && close <= m * 1.08, `SMA150 ${f2(m, 3)}`, 2, true);
+      add("Naik dari semalam", close > (v("close[1]") ?? Infinity), `Semalam ${f2(v("close[1]"), 3)}`, 1, true);
+      add("Volum ≥ 1.5× purata", relv >= 1.5, `${f2(relv)}× purata`, 1.5);
+      break;
+    }
+    case "S_BB": {
+      const u = v("BB.upper");
+      add("Tutup atas jalur Bollinger atas", !!u && close > u, `Jalur atas ${f2(u, 3)}`, 2, true);
+      add("Harga > EMA50", !!e50 && close > e50, `EMA50 ${f2(e50, 3)}`, 1);
+      add("Volum ≥ 1.2× purata", relv >= 1.2, `${f2(relv)}×`, 1);
+      break;
+    }
+    case "S_ICHI": {
+      const t = v("Ichimoku.CLine"), k = v("Ichimoku.BLine");
+      add("Tenkan > Kijun", !!(t && k && t > k), `Tenkan ${f2(t, 3)} · Kijun ${f2(k, 3)}`, 2, true);
+      add("Harga > Kijun", !!k && close > k, `Kijun ${f2(k, 3)}`, 1, true);
+      add("Harga > EMA50", !!e50 && close > e50, `EMA50 ${f2(e50, 3)}`, 1);
+      break;
+    }
     case "B_RSI2": {
       const s200 = v("SMA200"), s5 = v("SMA5");
       add("Trend naik: harga > SMA200", !!s200 && close > s200, `SMA200 ${f2(s200, 3)}`, 2, true);
@@ -189,7 +233,9 @@ function finish(checks: WCheck[]): { score: number; checks: WCheck[] } | null {
 const CANDIDATES: Record<Style, number> = { SWING: 300, BTST: 300, INTRADAY: 300 };
 /** Every verified stock is shown. The top FULL keep the long chart; the rest a shorter one to keep the payload light. */
 const FULL = 20;
-const SHORT_BARS = 70;
+const SHORT_BARS = 50;
+/** Trim float noise from Yahoo prices (4 dp) and volumes (integers) to keep the snapshot light. */
+const slim = (rows: ReturnType<typeof toRows>) => rows.map(([t, o, h, l, c, v]) => [t, +o.toFixed(4), +h.toFixed(4), +l.toFixed(4), +c.toFixed(4), Math.round(v)] as ReturnType<typeof toRows>[number]);
 const BASKET = 30;
 const TRIM: Record<Style, number> = { SWING: 160, BTST: 60, INTRADAY: 120 };
 
@@ -223,20 +269,35 @@ function best(list: VariantResult[]): VariantId {
   return [...list].sort((a, b) => score(b) - score(a) || (b.bt.winRate ?? 0) - (a.bt.winRate ?? 0))[0].id;
 }
 
+/** Stage-1 floor: the original weighted swing screens need a decent confluence; the chart-confirmed ones are decided in stage 2. */
+const FLOOR: Partial<Record<VariantId, number>> = { S_PULL: 55, S_BRK: 55, S_MACD: 55 };
+const DAILY_CONFIRM = new Set<VariantId>(["S_TT", "S_TURTLE", "S_WEIN", "S_BB", "S_ICHI"]);
+
 async function runStyle(style: Style, m: PMarket, rows: TVRow[], basket: TVRow[], hist: Hist): Promise<StyleResult> {
   const meta = STYLE_META[style];
   const cmp = await compare(style, m, basket, hist);
   const variant = best(cmp);
+  // Every strategy that made money after costs on this market's basket is used; if none did, only the least-bad one.
+  const avg = (id: VariantId) => cmp.find((x) => x.id === id)?.bt.avgRet ?? -99;
+  const proven = cmp.filter((x) => x.bt.trades >= 15 && (x.bt.avgRet ?? -1) > 0).sort((a, b) => (b.bt.avgRet ?? 0) - (a.bt.avgRet ?? 0)).map((x) => x.id);
+  const used = proven.length ? proven : [variant];
   // Minimum average daily turnover: RM for Bursa, USD for the US.
   const minValue = m === "US" ? (style === "SWING" ? 20e6 : 50e6) : style === "SWING" ? 300_000 : 1_000_000;
   const liquid = rows.filter((r) => (n(r.v.average_volume_30d_calc) ?? 0) * (n(r.v.close) ?? 0) >= minValue);
+  type Hit = { id: VariantId; s: NonNullable<ReturnType<typeof screen>> };
   const passed = liquid
-    .map((r) => ({ r, s: screen(variant, r) }))
-    .filter((x): x is { r: TVRow; s: NonNullable<ReturnType<typeof screen>> } => !!x.s && x.s.score >= (style === "SWING" ? 55 : 0))
-    .sort((a, b) => b.s.score - a.s.score || (n(b.r.v.volume) ?? 0) * (n(b.r.v.close) ?? 0) - (n(a.r.v.volume) ?? 0) * (n(a.r.v.close) ?? 0));
+    .map((r) => ({
+      r,
+      hits: used
+        .map((id) => ({ id, s: screen(id, r) }))
+        .filter((h): h is Hit => !!h.s && h.s.score >= (style === "SWING" ? (FLOOR[h.id] ?? 0) : 0)),
+    }))
+    .filter((x) => x.hits.length > 0)
+    .sort((a, b) => Math.max(...b.hits.map((h) => h.s.score)) - Math.max(...a.hits.map((h) => h.s.score)) || (n(b.r.v.volume) ?? 0) * (n(b.r.v.close) ?? 0) - (n(a.r.v.volume) ?? 0) * (n(a.r.v.close) ?? 0));
+  const others = VARIANTS[style].map((v) => v.id).filter((id) => !used.includes(id));
 
   const verified = await Promise.all(
-    passed.slice(0, CANDIDATES[style]).map(async ({ r, s: s1 }): Promise<Pick | null> => {
+    passed.slice(0, CANDIDATES[style]).map(async ({ r, hits }): Promise<Pick | null> => {
       const b = yahooOf(r, m);
       if (!b?.yahoo) return null;
       const [cBt, cChart] = await Promise.all([hist(b.yahoo, btTf(style)), hist(b.yahoo, meta.tf)]);
@@ -246,19 +307,35 @@ async function runStyle(style: Style, m: PMarket, rows: TVRow[], basket: TVRow[]
       const tvClose = n(r.v.close)!;
       const last = c[c.length - 1];
       c[c.length - 1] = { ...last, c: tvClose, h: Math.max(last.h, tvClose), l: Math.min(last.l, tvClose) };
-      // Stage 2: rules TradingView cannot screen (RSI(2), first hour, session VWAP) on the real candles.
+      // Stage 2: rules TradingView cannot screen (RSI(2), first hour, session VWAP, chart-confirmed setups) on the real candles.
       const cLive = [...cBt];
       const lb = cLive[cLive.length - 1];
-      if (style === "BTST") cLive[cLive.length - 1] = { ...lb, c: tvClose, h: Math.max(lb.h, tvClose), l: Math.min(lb.l, tvClose) };
-      const live = liveChecks(variant, cLive, tvClose);
-      const s = finish([...s1.checks, ...live.checks]);
-      if (!s) return null;
+      if (style !== "INTRADAY") cLive[cLive.length - 1] = { ...lb, c: tvClose, h: Math.max(lb.h, tvClose), l: Math.min(lb.l, tvClose) };
+      const fired = hits
+        .map((h) => {
+          const live = liveChecks(h.id, cLive, tvClose);
+          const fs = finish([...h.s.checks, ...live.checks]);
+          return fs ? { id: h.id, s: fs, live } : null;
+        })
+        .filter((x): x is { id: VariantId; s: { score: number; checks: WCheck[] }; live: ReturnType<typeof liveChecks> } => !!x)
+        .sort((a, b) => avg(b.id) - avg(a.id) || b.s.score - a.s.score);
+      if (!fired.length) return null;
+      const top = fired[0];
+      const s = top.s;
+      const live = top.live;
       const fib = fibSwing(c, meta.lookback);
-      const pl = plan(style, c, fib, { vwap: n(r.v.VWAP), dayLow: n(r.v.low), atrDaily: n(r.v.ATR), variant, orb: live.orb, exitTarget: live.exitTarget, market: m });
+      const pl = plan(style, c, fib, { vwap: n(r.v.VWAP), dayLow: n(r.v.low), atrDaily: n(r.v.ATR), variant: top.id, orb: live.orb, exitTarget: live.exitTarget, market: m });
       if (!pl) return null;
-      const bt = backtest(style, variant, cBt, m);
+      const bt = backtest(style, top.id, cBt, m);
       const g = gann(c, fib, meta.tf === "1d");
       const wr = bt.trades >= 3 && bt.winRate !== null ? bt.winRate : 50;
+      // Other famous setups of this style that fire on the chart too (daily styles only).
+      let also: VariantId[] = [];
+      if (style !== "INTRADAY") {
+        const d = indicators(cLive, false);
+        also = others.filter((id) => signal(id, d, cLive.length - 1));
+      }
+      const agree = fired.length - 1 + also.length;
       const { loIdx: _a, hiIdx: _b, ...fibOut } = fib;
       return {
         market: m,
@@ -272,15 +349,28 @@ async function runStyle(style: Style, m: PMarket, rows: TVRow[], basket: TVRow[]
         chg: n(r.v.change) ?? 0,
         valueTraded: (n(r.v.average_volume_30d_calc) ?? 0) * tvClose,
         score: s.score,
-        // Confluence now (60%) + this rule's own record on the stock (40%), minus a Gann trend penalty.
-        rank: s.score * 0.6 + wr * 0.4 - (g.status === "patah" ? 12 : g.status === "lemah" ? 5 : 0),
+        // Confluence now (60%) + this rule's own record on the stock (40%), + agreement between setups, − a Gann trend penalty.
+        rank: s.score * 0.6 + wr * 0.4 + Math.min(agree, 4) * 4 - (g.status === "patah" ? 12 : g.status === "lemah" ? 5 : 0),
         checks: s.checks.map(({ label, ok, value }) => ({ label, ok, value })),
         plan: pl,
         fib: fibOut,
-        gann: g,
+        // Gann angles are straight lines in bar space: the two end points draw the same line.
+        // Keep the start, the point at the last candle and the projected (future) points — the chart needs one slot per future bar.
+        gann: {
+          ...g,
+          angles: g.angles.map((x) => {
+            const lastT = c[c.length - 1].t;
+            const past = x.pts.filter((q) => q[0] <= lastT);
+            const fut = x.pts.filter((q) => q[0] > lastT);
+            const keep = past.length > 2 ? [past[0], past[past.length - 1]] : past;
+            return { ...x, pts: [...keep, ...fut].map(([t, v]) => [t, +v.toFixed(4)] as [number, number]) };
+          }),
+        },
         bt,
         tf: meta.tf,
-        candles: toRows(c.slice(-TRIM[style])),
+        candles: slim(toRows(c.slice(-TRIM[style]))),
+        by: fired.map((x) => x.id),
+        also,
       };
     }),
   );
@@ -288,7 +378,8 @@ async function runStyle(style: Style, m: PMarket, rows: TVRow[], basket: TVRow[]
   return {
     market: m,
     liquid: liquid.length,
-    variant,
+    used,
+    variant: used[0],
     compare: cmp,
     basket: basket.length,
     scanned: rows.length,
