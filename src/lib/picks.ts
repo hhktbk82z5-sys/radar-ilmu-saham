@@ -11,6 +11,8 @@ import { atr, ema, macd, rsi, sma } from "@/utils/indicators";
 import { roundToTick, tickSize } from "@/utils/bursaCalculator";
 
 export type Style = "SWING" | "BTST" | "INTRADAY";
+/** Market a pick comes from: Bursa Malaysia (SC list) or the US (indicative AAOIFI screen). */
+export type PMarket = "MYX" | "US";
 export const STYLES: Style[] = ["SWING", "BTST", "INTRADAY"];
 
 export interface Check {
@@ -73,6 +75,7 @@ export interface Backtest {
 export type CRow = [number, number, number, number, number, number];
 
 export interface Pick {
+  market?: PMarket; // absent on older snapshots = MYX
   tv: string;
   ticker: string;
   code: string;
@@ -81,7 +84,7 @@ export interface Pick {
   sector: string;
   price: number;
   chg: number;
-  valueTraded: number; // avg daily value (RM)
+  valueTraded: number; // avg daily value (RM, or USD for US)
   score: number; // 0–100 indicator confluence now
   rank: number; // final rank score
   checks: Check[];
@@ -105,6 +108,9 @@ export interface VariantResult {
 }
 
 export interface StyleResult {
+  market?: PMarket;
+  /** Liquid counters that went into the screen (after the minimum-turnover filter). */
+  liquid?: number;
   /** Strategy used for the picks: the best back-tested variant on the liquid basket. */
   variant: VariantId;
   compare: VariantResult[];
@@ -119,11 +125,22 @@ export interface StyleResult {
 export interface PicksPayload {
   capturedAt: string;
   source: "live" | "snapshot";
+  /** Bursa Malaysia. */
   styles: Record<Style, StyleResult>;
+  /** US market (Swing & BTST only — its session runs at night in Malaysia). */
+  us?: Partial<Record<Style, StyleResult>>;
+  /** How the US Shariah universe was built. */
+  usUniverse?: { listed: number; passed: number; rule: string };
 }
+
+/** Styles offered per market. US intraday is left out: the US session is 21:30–04:00 MYT. */
+export const MARKET_STYLES: Record<PMarket, Style[]> = { MYX: ["SWING", "BTST", "INTRADAY"], US: ["SWING", "BTST"] };
 
 /** Bursa round-trip costs used in every back-test (%): brokerage + clearing 0.03%×2 + stamp duty 0.1%×2. */
 export const COST: Record<Style, number> = { SWING: 0.42, BTST: 0.42, INTRADAY: 0.36 };
+/** US round-trip (%): low/zero commission brokers + SEC/TAF fees + a typical spread on liquid large caps. */
+export const COST_US = 0.15;
+export const costOf = (style: Style, m: PMarket = "MYX") => (m === "US" ? COST_US : COST[style]);
 
 export const STYLE_META: Record<Style, { title: string; hold: string; tf: "1d" | "1h"; lookback: number; win: string }> = {
   SWING: { title: "Swing", hold: "Beberapa hari – minggu", tf: "1d", lookback: 60, win: "Keluar pada +2×ATR (untung) atau −1.5×ATR (cut loss), maks. 20 hari" },
@@ -270,13 +287,14 @@ export function plan(
   style: Style,
   c: Candle[],
   f: FibInfo,
-  ctx: { vwap?: number | null; dayLow?: number | null; atrDaily?: number | null; variant?: VariantId; orb?: { hi: number; lo: number }; exitTarget?: number },
+  ctx: { vwap?: number | null; dayLow?: number | null; atrDaily?: number | null; variant?: VariantId; orb?: { hi: number; lo: number }; exitTarget?: number; market?: PMarket },
 ): Plan | null {
   const p = c[c.length - 1].c;
   const a = atr(c, 14).at(-1) ?? null;
   if (!a || a <= 0) return null;
-  const tick = tickSize(p, "MYX");
-  const R = (x: number, m: "up" | "down" | "near" = "near") => roundToTick(x, "MYX", m);
+  const mk = ctx.market ?? "MYX";
+  const tick = tickSize(p, mk);
+  const R = (x: number, m: "up" | "down" | "near" = "near") => roundToTick(x, mk, m);
   const lvl = (r: number) => f.levels.find((x) => x.kind === "ret" && x.r === r)!.p;
 
   // Expected pullback: the first Fibonacci zone under the current price.
@@ -464,8 +482,8 @@ export function sessions(c: Candle[]): { day: string; s: number; e: number }[] {
 
 type Trade = { g: number }; // gross return, fraction
 
-function summarise(style: Style, t: Trade[]): Backtest {
-  const cost = COST[style] / 100;
+function summarise(style: Style, t: Trade[], market: PMarket = "MYX"): Backtest {
+  const cost = costOf(style, market) / 100;
   const net = t.map((x) => x.g - cost);
   const wins = net.filter((x) => x > 0).length;
   return {
@@ -529,8 +547,8 @@ function backtestIntraday(id: VariantId, c: Candle[]): Trade[] {
 }
 
 /** Back-test a variant on one stock's history, net of Bursa costs (no overlapping trades; stop wins ties). */
-export function backtest(style: Style, id: VariantId, c: Candle[]): Backtest {
-  if (style === "INTRADAY") return summarise(style, backtestIntraday(id, c));
+export function backtest(style: Style, id: VariantId, c: Candle[], market: PMarket = "MYX"): Backtest {
+  if (style === "INTRADAY") return summarise(style, backtestIntraday(id, c), market);
   const d = indicators(c, false);
   const t: Trade[] = [];
   for (let i = 55; i < c.length - 1; i++) {
@@ -559,7 +577,7 @@ export function backtest(style: Style, id: VariantId, c: Candle[]): Backtest {
       i = j;
     }
   }
-  return summarise(style, t);
+  return summarise(style, t, market);
 }
 
 export type WCheck = Check & { w: number; req?: boolean };

@@ -4,23 +4,32 @@ import { useMemo, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { AlertTriangle, Check, ExternalLink, X } from "lucide-react";
 import { usePicks } from "@/hooks/usePicks";
-import { COST, GANN_STATUS, STYLES, STYLE_META, fromRows, type Pick, type Style, type StyleResult } from "@/lib/picks";
+import { GANN_STATUS, MARKET_STYLES, STYLE_META, costOf, fromRows, type PMarket, type Pick, type PicksPayload, type Style, type StyleResult } from "@/lib/picks";
 import { pct, price, snapTime } from "@/utils/format";
 import { LWChart, type ChartLine, type PriceMark } from "./LWChart";
 import { SectionHead, cx } from "./ui";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
-const P = (v: number) => price(v, "MYR");
+const PM = (m: PMarket | undefined) => (v: number) => price(v, m === "US" ? "USD" : "MYR");
+const MARKET_LABEL: Record<PMarket, string> = { MYX: "Bursa Malaysia", US: "Pasaran US" };
 const GANN_COLOR: Record<string, string> = { "4x1": "#8e7cc3", "2x1": "#4a90e2", "1x1": "#111111", "1x2": "#e0a43a", "1x4": "#ef6a5f" };
 const day = (t: number) => new Date(t).toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kuala_Lumpur" });
 const dstr = (iso: string) => new Date(iso + "T00:00:00Z").toLocaleDateString("ms-MY", { day: "numeric", month: "short", year: "numeric" });
 
 export function Picks() {
   const { data, error, loading } = usePicks();
+  const [market, setMarketRaw] = useState<PMarket>("MYX");
   const [style, setStyle] = useState<Style>("SWING");
-  const [sel, setSel] = useState<Record<Style, number>>({ SWING: 0, BTST: 0, INTRADAY: 0 });
-  const res = data?.styles[style];
-  const pick = res?.picks[sel[style]] ?? res?.picks[0] ?? null;
+  const [sel, setSel] = useState<Record<string, number>>({});
+  const styles = MARKET_STYLES[market];
+  const setMarket = (m: PMarket) => {
+    setMarketRaw(m);
+    if (!MARKET_STYLES[m].includes(style)) setStyle("SWING");
+  };
+  const res = data ? (market === "US" ? data.us?.[style] : data.styles[style]) : undefined;
+  const key = `${market}-${style}`;
+  const pick = res?.picks[sel[key] ?? 0] ?? res?.picks[0] ?? null;
+  const usCount = data?.usUniverse?.passed ?? 0;
 
   return (
     <section id="cadangan" aria-labelledby="cadangan-title" className="border-b border-hair">
@@ -40,7 +49,7 @@ export function Picks() {
             <p className="text-[10px] uppercase tracking-wider text-mute">Imbasan terakhir</p>
             <p className="mt-1 text-[15px] font-bold text-ink">{data ? snapTime(data.capturedAt) : loading ? "Memuat…" : "—"}</p>
             <p className="mt-1 text-[11px] text-mute">
-              {data ? `${data.styles.SWING.scanned} saham patuh Syariah disaring · TradingView + Yahoo` : ""}
+              {data ? `${data.styles.SWING.scanned} Syariah Bursa${usCount ? ` + ${usCount} Syariah US` : ""} disaring · TradingView + Yahoo` : ""}
             </p>
             <p className="mt-2 text-[10px] uppercase tracking-wider text-faint">{data?.source === "live" ? "● Live · setiap 3 minit" : "Snapshot data sebenar"}</p>
           </div>
@@ -49,10 +58,25 @@ export function Picks() {
 
       <Method />
 
-      {/* Style tabs */}
-      <div className="sticky top-[56px] z-20 border-b border-hair bg-[var(--glass-strong)] px-4 py-3 backdrop-blur-md sm:px-8">
-        <div className="glass relative flex w-full max-w-[560px] rounded-full p-1" role="tablist" aria-label="Gaya dagangan">
-          {STYLES.map((s) => (
+      {/* Market + style tabs */}
+      <div className="sticky top-[56px] z-20 flex flex-wrap items-center gap-2 border-b border-hair bg-[var(--glass-strong)] px-4 py-3 backdrop-blur-md sm:px-8">
+        <div className="glass relative flex rounded-full p-1" role="tablist" aria-label="Pasaran">
+          {(["MYX", "US"] as PMarket[]).map((m) => (
+            <button
+              key={m}
+              role="tab"
+              aria-selected={market === m}
+              onClick={() => setMarket(m)}
+              disabled={m === "US" && !data?.us}
+              className="relative z-10 flex min-h-[44px] cursor-pointer items-center justify-center rounded-full px-4 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {market === m && <motion.span layoutId="picks-mkt" className="absolute inset-0 -z-10 rounded-full bg-crimson" transition={{ type: "spring", stiffness: 420, damping: 36 }} />}
+              <span className={cx("num text-[12px] font-bold uppercase tracking-wider", market === m ? "text-canvas" : "text-ink")}>{m === "MYX" ? "🇲🇾 Bursa" : "🇺🇸 US"}</span>
+            </button>
+          ))}
+        </div>
+        <div className="glass relative flex w-full max-w-[560px] flex-1 rounded-full p-1" role="tablist" aria-label="Gaya dagangan">
+          {styles.map((s) => (
             <button
               key={s}
               role="tab"
@@ -76,9 +100,13 @@ export function Picks() {
           <p className="px-4 py-16 text-center text-sm text-mute sm:px-8">{error ? `Gagal memuat cadangan (${error}).` : "Menyaring saham patuh Syariah…"}</p>
         )}
         <AnimatePresence mode="wait">
+          {data && !res && (
+            <p className="px-4 py-14 text-center text-sm text-mute sm:px-8">Data {MARKET_LABEL[market]} belum tersedia dalam imbasan ini.</p>
+          )}
           {res && (
-            <motion.div key={style} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.45, ease: EASE }}>
-              <Strategy style={style} res={res} />
+            <motion.div key={key} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.45, ease: EASE }}>
+              <Funnel market={market} style={style} res={res} data={data!} />
+              <Strategy style={style} res={res} market={market} />
               {res.picks.length === 0 ? (
                 <p className="px-4 py-14 text-center text-sm text-mute sm:px-8">
                   Tiada saham patuh Syariah yang memenuhi strategi ini pada imbasan terakhir. Itu juga isyarat: lebih baik tunggu.
@@ -87,7 +115,7 @@ export function Picks() {
                 <div className="grid grid-cols-1 lg:grid-cols-[360px_minmax(0,1fr)]">
                   <ol className="border-b border-hair lg:border-b-0 lg:border-r" aria-label={`Senarai cadangan ${STYLE_META[style].title}`}>
                     {res.picks.map((p, i) => (
-                      <PickRow key={p.tv} p={p} i={i} active={pick?.tv === p.tv} onClick={() => setSel((x) => ({ ...x, [style]: i }))} />
+                      <PickRow key={p.tv} p={p} i={i} active={pick?.tv === p.tv} onClick={() => setSel((x) => ({ ...x, [key]: i }))} />
                     ))}
                   </ol>
                   <AnimatePresence mode="wait">
@@ -108,17 +136,57 @@ export function Picks() {
 
       <p className="px-4 pb-10 pt-2 text-[11px] leading-relaxed text-faint sm:px-8">
         Pendidikan sahaja — bukan nasihat pelaburan atau cadangan beli/jual. Isyarat dijana secara automatik daripada data TradingView (indikator, status Syariah) dan Yahoo
-        Finance (carta), dan boleh berubah setiap minit ketika pasaran dibuka. Ujian semula menggunakan harga lalu dan sudah menolak anggaran kos Bursa (brokeraj, yuran penjelasan, duti setem ≈ 0.36–0.42% pergi-balik) tetapi bukan spread bida/tawar; prestasi lalu tidak
-        menjamin keputusan akan datang. Sahkan status Syariah, harga dan risiko dengan broker anda sebelum membeli.
+        Finance (carta), dan boleh berubah setiap minit ketika pasaran dibuka. Ujian semula menggunakan harga lalu dan sudah menolak anggaran kos Bursa (brokeraj, yuran penjelasan, duti setem ≈ 0.36–0.42% pergi-balik) atau
+        kos US (≈ 0.15%), tetapi bukan spread bida/tawar sepenuhnya; prestasi lalu tidak menjamin keputusan akan datang. Status Syariah US ialah saringan <b>indikatif</b> AAOIFI
+        oleh app ini (bukan fatwa) — sahkan dengan Zoya, Musaffa atau penasihat Syariah. Sahkan status Syariah, harga dan risiko dengan broker anda sebelum membeli.
       </p>
     </section>
   );
 }
 
+/** Where every counter went: the full universe down to the list shown. */
+function Funnel({ market, style, res, data }: { market: PMarket; style: Style; res: StyleResult; data: PicksPayload }) {
+  const us = market === "US";
+  const minVal = us ? (style === "SWING" ? "USD 20J" : "USD 50J") : style === "SWING" ? "RM 300 ribu" : "RM 1J";
+  const steps: [number | null, string, string][] = [
+    ...(us && data.usUniverse ? ([[data.usUniverse.listed, "Saham US", "NYSE · NASDAQ · ≥ USD 2 bilion"]] as [number, string, string][]) : []),
+    [res.scanned, us ? "Lulus Syariah" : "Syariah Bursa", us ? "Saringan AAOIFI (indikatif)" : "Senarai SC Malaysia"],
+    [res.liquid ?? null, "Cukup aktif", `Purata dagangan ≥ ${minVal} sehari`],
+    [res.passed, "Ada setup", `Syarat ${STYLE_META[style].title} dipenuhi hari ini`],
+    [res.verified, "Disahkan carta", "Fibonacci, Gann & ujian semula lulus"],
+    [res.picks.length, "Dipaparkan", res.verified > res.picks.length ? `${res.picks.length} terbaik (ikut skor)` : "Semua yang lulus"],
+  ];
+  const max = steps[0][0] ?? 1;
+  return (
+    <div className="border-b border-hair px-4 py-6 sm:px-8">
+      <p className="num text-[10px] uppercase tracking-[0.2em] text-mute">Corong saringan · {MARKET_LABEL[market]} · {STYLE_META[style].title}</p>
+      <ol className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        {steps.map(([v, t, d], i) => (
+          <li key={t} className={cx("rounded-xl border p-3", i === steps.length - 1 ? "border-crimson" : "border-hair")}>
+            <p className={cx("display text-3xl tabular-nums", i === steps.length - 1 ? "text-crimson" : "text-ink")}>{v ?? "—"}</p>
+            <p className="num mt-1 text-[11px] font-bold uppercase tracking-wider text-ink">{t}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-mute">{d}</p>
+            <span className="mt-2 block h-1 overflow-hidden rounded-full bg-[var(--glass-hair)]">
+              <span className="block h-full rounded-full bg-ink" style={{ width: `${Math.max(2, ((v ?? 0) / max) * 100)}%` }} />
+            </span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-3 max-w-[90ch] text-[12px] leading-relaxed text-mute">
+        <b className="text-ink">Kenapa senarai pendek?</b> Semua kaunter diimbas.{" "}
+        {us ? "" : "Tetapi kebanyakan kaunter Syariah Bursa terlalu kurang aktif — sukar beli/jual tanpa rugi pada spread. "}
+        Strategi pula hanya memberi isyarat bila syaratnya benar-benar berlaku; pada hari biasa cuma sebilangan kecil saham membentuk setup. Senarai yang pendek bermakna
+        penapis berfungsi — bukan peluang yang tersembunyi. Bilangan berubah setiap imbasan.
+      </p>
+      {us && data.usUniverse && <p className="mt-2 max-w-[90ch] text-[11px] leading-relaxed text-faint">{data.usUniverse.rule} Sahkan dengan Zoya/Musaffa sebelum membeli.</p>}
+    </div>
+  );
+}
+
 function Method() {
   const steps = [
-    ["01", "Saring", "Semua saham patuh Syariah Bursa (senarai SC Malaysia) diimbas dengan indikator TradingView: EMA, RSI, MACD, ADX, VWAP, volum."],
-    ["02", "Uji", "3 strategi daripada buku & kajian (Connors, Crabel, Zarattini & Aziz, Larry Williams…) diuji semula pada 30 saham Syariah paling aktif, 2 tahun, selepas kos Bursa. Yang terbaik dipilih."],
+    ["01", "Saring", "Semua saham patuh Syariah Bursa (senarai SC Malaysia) dan saham US yang lulus saringan AAOIFI diimbas dengan indikator TradingView: EMA, RSI, MACD, ADX, VWAP, volum."],
+    ["02", "Uji", "3 strategi daripada buku & kajian (Connors, Crabel, Zarattini & Aziz, Larry Williams…) diuji semula pada 30 saham Syariah paling aktif setiap pasaran, 2 tahun, selepas kos. Yang terbaik dipilih."],
     ["03", "Lukis", "Setiap calon disahkan dengan carta sebenar Yahoo: Fibonacci untuk pullback & TP1–TP3, sudut Gann untuk kekuatan trend, rekod strategi pada saham itu."],
   ];
   return (
@@ -141,7 +209,7 @@ function Method() {
   );
 }
 
-function Strategy({ style, res }: { style: Style; res: StyleResult }) {
+function Strategy({ style, res, market }: { style: Style; res: StyleResult; market: PMarket }) {
   const best = res.compare.find((v) => v.id === res.variant)!;
   const maxWin = Math.max(60, ...res.compare.map((v) => v.bt.winRate ?? 0));
   const negative = (best.bt.avgRet ?? 0) <= 0;
@@ -162,8 +230,8 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
         {negative && (
           <p className="mt-3 flex gap-2 rounded-xl border border-down/40 bg-down/5 p-3 text-[12px] leading-relaxed text-down">
             <AlertTriangle aria-hidden className="mt-0.5 h-4 w-4 shrink-0" />
-            Amaran jujur: selepas kos Bursa, tiada strategi {STYLE_META[style].title} yang diuji memberi purata pulangan positif. Ini yang paling kurang rugi — kos
-            pergi-balik (~0.4%) dan spread memakan kelebihan dagangan jangka pendek. Gunakan saiz kecil, limit order, dan patuhi cut loss.
+            Amaran jujur: selepas kos {market === "US" ? "dagangan US" : "Bursa"}, tiada strategi {STYLE_META[style].title} yang diuji memberi purata pulangan positif. Ini yang paling kurang rugi — kos
+            pergi-balik (~{costOf(style, market)}%) dan spread memakan kelebihan dagangan jangka pendek. Gunakan saiz kecil, limit order, dan patuhi cut loss.
           </p>
         )}
       </div>
@@ -202,7 +270,7 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
           })}
         </ul>
         <p className="mt-2 text-[11px] text-faint">
-          Pulangan & kadar menang <b>selepas kos Bursa</b> (~{COST[style]}% pergi-balik). Dipilih ikut purata pulangan bersih setiap dagangan (min. 15 isyarat), kemudian kadar
+          Pulangan & kadar menang <b>selepas kos {market === "US" ? "US" : "Bursa"}</b> (~{costOf(style, market)}% pergi-balik). Dipilih ikut purata pulangan bersih setiap dagangan (min. 15 isyarat), kemudian kadar
           menang.
         </p>
       </div>
@@ -212,6 +280,7 @@ function Strategy({ style, res }: { style: Style; res: StyleResult }) {
 
 function PickRow({ p, i, active, onClick }: { p: Pick; i: number; active: boolean; onClick: () => void }) {
   const g = GANN_STATUS[p.gann.status];
+  const P = PM(p.market);
   return (
     <motion.li initial={{ opacity: 0, x: -16 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.4, delay: i * 0.05, ease: EASE }} className="border-b border-hair last:border-b-0">
       <button
@@ -227,7 +296,7 @@ function PickRow({ p, i, active, onClick }: { p: Pick; i: number; active: boolea
         <span className="display text-3xl text-crimson">{String(i + 1).padStart(2, "0")}</span>
         <span className="min-w-0">
           <span className="num block truncate text-[15px] font-bold text-ink">
-            {p.ticker} <span className="text-[11px] font-normal text-faint">{p.code}</span>
+            {p.ticker} {p.market !== "US" && <span className="text-[11px] font-normal text-faint">{p.code}</span>}
           </span>
           <span className="block truncate text-[11px] text-mute">{p.name}</span>
           <span className="mt-1 flex flex-wrap gap-1">
@@ -252,6 +321,8 @@ type Layer = "pelan" | "fib" | "gann";
 function Detail({ p, style }: { p: Pick; style: Style }) {
   const [layers, setLayers] = useState<Layer[]>(["pelan", "fib", "gann"]);
   const candles = useMemo(() => fromRows(p.candles), [p.candles]);
+  const P = PM(p.market);
+  const us = p.market === "US";
   const pl = p.plan;
   const entry = pl.primary === "pull" ? pl.entryPull : pl.entry;
   const rrr = pl.primary === "pull" ? pl.rrrPull : pl.rrr;
@@ -287,7 +358,7 @@ function Detail({ p, style }: { p: Pick; style: Style }) {
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3 border-b border-hair px-4 py-5 sm:px-6">
         <div className="min-w-0">
-          <p className="num text-[10px] uppercase tracking-[0.2em] text-up">◆ Patuh Syariah · Bursa {p.code}</p>
+          <p className="num text-[10px] uppercase tracking-[0.2em] text-up">{us ? `◆ Syariah (indikatif AAOIFI) · ${p.tv.split(":")[0]}` : `◆ Patuh Syariah · Bursa ${p.code}`}</p>
           <h3 className="hero-type mt-1 text-5xl text-ink">{p.ticker}</h3>
           <p className="truncate text-[13px] text-mute">
             {p.name} · {p.sector}
@@ -295,10 +366,10 @@ function Detail({ p, style }: { p: Pick; style: Style }) {
         </div>
         <div className="text-right">
           <p className="num text-3xl font-bold tabular-nums text-ink">
-            <span className="mr-1 text-sm font-normal text-faint">MYR</span>
+            <span className="mr-1 text-sm font-normal text-faint">{us ? "USD" : "MYR"}</span>
             {P(p.price)}
           </p>
-          <p className="num text-[11px] text-mute">Purata nilai dagangan RM{(p.valueTraded / 1e6).toFixed(1)}J/hari</p>
+          <p className="num text-[11px] text-mute">Purata nilai dagangan {us ? "USD" : "RM"}{(p.valueTraded / 1e6).toFixed(1)}J/hari</p>
         </div>
       </div>
 
@@ -385,7 +456,7 @@ function Detail({ p, style }: { p: Pick; style: Style }) {
             </tbody>
           </table>
           <p className="mt-3 text-[11px] leading-relaxed text-faint">
-            Jual separuh di TP1 dan naikkan cut loss ke harga masuk; baki di TP2/TP3. Harga dibundarkan ke saiz tick Bursa.
+            Jual separuh di TP1 dan naikkan cut loss ke harga masuk; baki di TP2/TP3. Harga dibundarkan ke saiz tick {us ? "US (USD 0.01)" : "Bursa"}.
           </p>
         </div>
 
